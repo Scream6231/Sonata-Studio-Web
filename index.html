@@ -13095,7 +13095,7 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
   // Random IDs are sufficient; exact content duplicate detection below does not rely on hash.
   return globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
  }
- let dialog, status, rows, chooser, addCurrent, backupButton;
+ let dialog, status, rows, feedback, chooser, addCurrent, backupButton;
  function el(tag,text,cls){const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n}
  function button(text,fn){const b=el('button',text);b.type='button';b.onclick=fn;return b}
  function tell(s){status.textContent=s}
@@ -13106,10 +13106,12 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
  }
  async function refresh(){
   const all=await records();rows.replaceChildren();
-  if(!all.length){rows.append(el('p','Пока нет проектов. Добавьте файлы .sonata.','sl-empty'));return}
+  if(!all.length){rows.append(el('p','Пока нет проектов. Добавьте файлы .sonata, MusicXML или MXL.','sl-empty'));return}
   for(const rec of all){
    const row=el('div',null,'sl-row'), text=el('div',null,'sl-info');
    text.append(el('strong',rec.title),el('small',(rec.author?rec.author+' · ':'')+rec.filename+' · '+Math.ceil(bytes(rec.raw)/1024)+' КБ'));
+   const warnings=Array.isArray(rec.warnings)?rec.warnings:[];
+   if(warnings.length){const detail=el('details');detail.append(el('summary','Предупреждения импорта ('+warnings.length+')'));for(const w of warnings)detail.append(el('p',String(w)));text.append(detail)}
    const actions=el('div',null,'sl-actions');
    actions.append(button('Открыть',()=>run(()=>openOne(rec))),button('Скачать',()=>run(()=>exportOne(rec))),button('Удалить',()=>run(()=>removeOne(rec))));
    row.append(text,actions);rows.append(row);
@@ -13121,33 +13123,57 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
   try{await fn()}catch(e){tell('Ошибка: '+(e?.name==='QuotaExceededError'?'Недостаточно места в браузере. Скачайте резервную копию.':e?.message||String(e)))}
   finally{setBusy(false)}
  }
- async function storeOne(raw,filename){
+ async function storeOne(raw,filename,sourceKey=''){
   const q=validateText(raw), id=await idOf(raw), all=await records();
-  if(all.some(r=>r.raw===raw))return false;
+  if(all.some(r=>r.raw===raw||(sourceKey&&r.sourceKey===sourceKey)))return false;
   if(all.length>=MAX_COUNT)throw Error('Максимум 100 проектов');
   if(all.reduce((n,r)=>n+bytes(r.raw),0)+bytes(raw)>MAX_BACKUP/2)throw Error('Лимит библиотеки 32 МБ; скачайте резервную копию');
-  const rec={id,title:String(q.title||'Без названия').slice(0,200),author:String(q.author||'').slice(0,200),filename:String(filename||'project.sonata').slice(0,240),created:Date.now(),raw};
+  const rec={id,title:String(q.title||'Без названия').slice(0,200),author:String(q.author||'').slice(0,200),filename:String(filename||'project.sonata').slice(0,240),created:Date.now(),raw,sourceKey,warnings:Array.isArray(q.importWarnings)?q.importWarnings.map(String):[]};
   await transaction('readwrite',s=>s.add(rec));return true;
  }
  async function importFiles(files){
-  let added=0,duplicates=0,errors=[];
-  async function one(raw,name){try{if(await storeOne(raw,name))added++;else duplicates++}catch(e){errors.push(String(name).slice(0,100)+': '+e.message)}}
-  for(const file of [...files].slice(0,MAX_COUNT)){
+  let added=0,duplicates=0,errors=0,warned=0;
+  feedback.replaceChildren();
+  function line(name,state,details=[]){
+   const item=el('li');item.append(el('strong',name+': '+state));
+   if(details.length){const list=el('ul');for(const d of details)list.append(el('li',String(d)));item.append(list)}
+   feedback.append(item);
+  }
+  async function one(raw,name,sourceKey=''){
+   try{
+    const q=validateText(raw),warnings=Array.isArray(q.importWarnings)?q.importWarnings.map(String):[];
+    if(await storeOne(raw,name,sourceKey)){added++;if(warnings.length)warned++;line(name,'добавлено'+(warnings.length?' с предупреждениями':''),warnings)}
+    else{duplicates++;line(name,'точная копия уже есть',warnings)}
+   }catch(e){errors++;line(name,'ошибка',[e?.message||String(e)])}
+  }
+  const selected=[...files];
+  if(selected.length>MAX_COUNT){errors++;line('Выбор файлов','лимит 100 файлов за раз; остальные не импортированы')}
+  for(const file of selected.slice(0,MAX_COUNT)){
    try{
     if(/\.sonatalibrary$/i.test(file.name)){
      if(file.size>MAX_BACKUP)throw Error('Резервная копия больше 64 МБ');
      const b=JSON.parse(await file.text());
      if(b?.format!=='sonata-library-v1'||!Array.isArray(b.projects)||b.projects.length>MAX_COUNT)throw Error('Неверная резервная копия');
-     for(const rec of b.projects){if(typeof rec?.raw!=='string'){errors.push('Неверная запись резервной копии');continue}await one(rec.raw,rec.filename||'project.sonata')}
+     for(const rec of b.projects){if(typeof rec?.raw!=='string'){errors++;line(file.name,'неверная запись резервной копии');continue}await one(rec.raw,rec.filename||'project.sonata',typeof rec.sourceKey==='string'&&/^[a-f0-9]{64}$/.test(rec.sourceKey)?rec.sourceKey:'')}
+    }else if(/\.(musicxml|xml|mxl)$/i.test(file.name)){
+     if(file.size>20*1024*1024)throw Error('Музыкальный файл больше 20 МиБ');
+     const xmlText=await readMusicFile096(file);
+     // Existing pure MusicXML reader (including checked MXL container/CRC). No load() call.
+     if(typeof xmlText!=='string'||bytes(xmlText)>20*1024*1024)throw Error('Распакованный MusicXML больше 20 МиБ');
+     const sourceKey=globalThis.crypto?.subtle?await idOf(xmlText):'';
+     if(sourceKey&&(await records()).some(r=>r.sourceKey===sourceKey)){duplicates++;line(file.name,'точная копия уже есть');continue}
+     const q=importXML(xmlText);
+     await one(JSON.stringify(q,null,2),file.name,sourceKey);
     }else{
-     if(!/\.sonata$/i.test(file.name)||file.size>MAX_FILE)throw Error('Нужен файл .sonata до 10 МБ');
+     if(!/\.sonata$/i.test(file.name)||file.size>MAX_FILE)throw Error('Нужен .sonata до 10 МБ либо .musicxml, .xml или .mxl до 20 МБ');
      await one(await file.text(),file.name);
     }
-   }catch(e){errors.push(file.name+': '+e.message)}
+   }catch(e){errors++;line(file.name,'ошибка',[e?.message||String(e)])}
   }
   await refresh();
-  tell('Добавлено: '+added+'; дубликатов: '+duplicates+(errors.length?'; ошибок: '+errors.length+' — '+errors.slice(0,4).join('; '):''));
+  tell('Добавлено: '+added+'; дубликатов: '+duplicates+(errors?'; ошибок: '+errors:'')+(warned?'; с предупреждениями: '+warned:''));
  }
+
  async function openOne(rec){
   const q=validateText(rec.raw); // Preflight before touching current project.
   if(!confirm('Открыть «'+rec.title+'»? Текущий проект будет заменён. Сохраните его заранее.'))return;
@@ -13168,7 +13194,7 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
  }
  async function exportAll(){
   const all=await records();if(!all.length){tell('Нет проектов для резервной копии');return}
-  const backup=JSON.stringify({format:'sonata-library-v1',projects:all.map(({raw,filename})=>({raw,filename}))});
+  const backup=JSON.stringify({format:'sonata-library-v1',projects:all.map(({raw,filename,sourceKey})=>({raw,filename,sourceKey}))});
   if(bytes(backup)>MAX_BACKUP)throw Error('Резервная копия больше 64 МБ; скачайте проекты по отдельности');
   download(backup,'sonatalibrary','application/json','Sonata-library-backup');
   tell('Резервная копия подготовлена. Храните её отдельно от браузера.');
@@ -13185,18 +13211,18 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
   if(document.getElementById('sonataLocalLibrary'))return;
   const style=el('style');style.textContent=`
 #sonataLocalLibrary{width:min(720px,94vw);max-height:88vh;overflow:auto;background:var(--panel,#202328);color:var(--text,#eee);border:1px solid #687077;border-radius:14px;padding:18px;box-shadow:0 12px 50px #0008}
-#sonataLocalLibrary::backdrop{background:#0009}.sl-head,.sl-tools,.sl-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sl-head{justify-content:space-between}.sl-head h2{margin:0}.sl-status{font-size:.88rem;color:inherit;opacity:.82;min-height:1.4em;overflow-wrap:anywhere}.sl-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #7775}.sl-info{min-width:0;overflow-wrap:anywhere}.sl-info small{display:block;opacity:.75}.sl-empty{opacity:.7}.sl-actions{flex-shrink:0}@media(max-width:560px){.sl-row{align-items:flex-start;flex-direction:column}.sl-actions{width:100%}.sl-actions button{flex:1}.sl-tools button{flex:1}}
+#sonataLocalLibrary::backdrop{background:#0009}.sl-head,.sl-tools,.sl-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sl-head{justify-content:space-between}.sl-head h2{margin:0}.sl-status{font-size:.88rem;color:inherit;opacity:.82;min-height:1.4em;overflow-wrap:anywhere}.sl-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #7775}.sl-info{min-width:0;overflow-wrap:anywhere}.sl-info small{display:block;opacity:.75}.sl-empty{opacity:.7}.sl-feedback:empty{display:none}.sl-feedback{max-height:200px;overflow:auto;padding-left:22px;font-size:.88rem}.sl-info details{font-size:.85rem}.sl-info details p{margin:4px 0}.sl-actions{flex-shrink:0}@media(max-width:560px){.sl-row{align-items:flex-start;flex-direction:column}.sl-actions{width:100%}.sl-actions button{flex:1}.sl-tools button{flex:1}}
 `;document.head.append(style);
   dialog=el('dialog');dialog.id='sonataLocalLibrary';dialog.setAttribute('aria-label','Локальная библиотека партитур');
   const head=el('div',null,'sl-head'),close=button('×',()=>dialog.close());close.className='sl-close';close.setAttribute('aria-label','Закрыть');head.append(el('h2','Мои партитуры'),close);
   const note=el('p','Локальная библиотека: файлы не отправляются на сервер. Делайте резервные копии.');
   const tools=el('div',null,'sl-tools');
-  chooser=el('input');chooser.type='file';chooser.accept='.sonata,.sonatalibrary';chooser.multiple=true;chooser.hidden=true;
+  chooser=el('input');chooser.type='file';chooser.accept='.sonata,.musicxml,.xml,.mxl,.sonatalibrary';chooser.multiple=true;chooser.hidden=true;
   chooser.onchange=()=>{const files=Array.from(chooser.files);chooser.value='';run(()=>importFiles(files))};
   addCurrent=button('Добавить текущий проект',()=>run(saveCurrent));backupButton=button('Скачать все',()=>run(exportAll));
   tools.append(button('＋ Добавить файлы',()=>chooser.click()),addCurrent,backupButton,chooser);
-  status=el('p',null,'sl-status');status.setAttribute('role','status');rows=el('div');rows.id='sonataLibraryRows';
-  dialog.append(head,note,tools,status,rows);document.body.append(dialog);
+  status=el('p',null,'sl-status');status.setAttribute('role','status');feedback=el('ul',null,'sl-feedback');feedback.setAttribute('aria-label','Итоги импорта по каждому файлу');rows=el('div');rows.id='sonataLibraryRows';
+  dialog.append(head,note,tools,status,feedback,rows);document.body.append(dialog);
   const fileMenu=document.getElementById('fileMenu'),openHome=document.getElementById('openHome');
   if(fileMenu){const b=button('▤ Мои партитуры',openLibrary);b.id='sonataLibraryButton';fileMenu.after(b)}
   if(openHome){const b=button('Мои партитуры',openLibrary);b.id='sonataLibraryHome';openHome.after(b)}
