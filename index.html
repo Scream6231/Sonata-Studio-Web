@@ -2640,7 +2640,7 @@ window.addEventListener('pointermove',e=>{const g=gesture059;if(!g||g.pointer!==
 window.addEventListener('pointerup',e=>{if(gesture059?.pointer===e.pointerId)stopGesture059()});window.addEventListener('pointercancel',e=>{if(gesture059?.pointer===e.pointerId)stopGesture059(true)});window.addEventListener('blur',()=>stopGesture059(true));
 sourceRoll058.addEventListener('contextmenu',e=>{if(tool059==='paint'&&e.target.closest('.source-grid058')){e.preventDefault();e.stopImmediatePropagation()}},true);
 sourceRoll058.addEventListener('dblclick',e=>{if(tool059!=='draw'){e.preventDefault();e.stopImmediatePropagation()}},true);
-window.addEventListener('keydown',e=>{if(view!=='daw'||!sourcePat058()||$('rollWindow').hidden||$('modal').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||!e.target.closest('#rollWindow'))return;let handled=true;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selectAll059();else if(e.key==='Delete'||e.key==='Backspace')transform059(()=>null);else if(e.key==='Escape'){if(sourcePat058()?.raw077){selected077.clear();rawSelection077()}else{selected059.clear();syncSelection059()}}else handled=false;if(handled){e.preventDefault();e.stopImmediatePropagation()}},true);
+window.addEventListener('keydown',e=>{if(view!=='daw'||!sourcePat058()||$('rollWindow').hidden||$('modal').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||!e.target.closest('#rollWindow')||(e.key==='Escape'&&e.target.closest('details.daw50Menu[open]')))return;let handled=true;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a')selectAll059();else if(e.key==='Delete'||e.key==='Backspace')transform059(()=>null);else if(e.key==='Escape'){if(sourcePat058()?.raw077){selected077.clear();rawSelection077()}else{selected059.clear();syncSelection059()}}else handled=false;if(handled){e.preventDefault();e.stopImmediatePropagation()}},true);
 renderSource058();
 
 /* 0.6.0 — nondestructive audio stretch / pitch, transactional group resize. */
@@ -14926,4 +14926,564 @@ importXML=function(raw){
 })();
 
 </script>
+<script>
+/* I49 narrow repeat/navigation MusicXML preflight. Append after previous
+   wrappers (including I43 guard); no project/model/renderer changes. */
+'use strict';
+const importBeforeI49RepeatGuard=importXML;
+importXML=function(raw){
+ const doc=new DOMParser().parseFromString(raw,'application/xml');
+ if(doc.querySelector('parsererror')||doc.documentElement?.localName!=='score-partwise')return importBeforeI49RepeatGuard(raw);
+ const by=(root,name)=>[...root.getElementsByTagNameNS('*',name)];
+ const kid=(root,name)=>[...root.children].filter(x=>x.localName===name);
+ const direct=(root,name)=>kid(root,name)[0]||null;
+ const sounds=by(doc,'sound'),bars=by(doc,'barline'),reps=by(doc,'repeat'),endings=by(doc,'ending');
+ const active=sounds.filter(x=>['dacapo','dalsegno','fine','tocoda','forward-repeat'].some(a=>x.hasAttribute(a)));
+ const targetAttrs=['segno','coda'];
+ const markerOnly=[...sounds,...bars].some(x=>targetAttrs.some(a=>x.hasAttribute(a)))||by(doc,'segno').length||by(doc,'coda').length;
+ // If active navigation exists, no current playback implementation can
+ // preserve it. For helpful diagnostics distinguish absent named targets and
+ // target placements known to differ, without guessing from visual wording.
+ if(active.length){
+  const targets={segno:new Map(),coda:new Map()};
+  const gcd=(a,b)=>{a=a<0n?-a:a;b=b<0n?-b:b;while(b){const r=a%b;a=b;b=r}return a||1n};
+  const ratio=(n,d=1n)=>{if(!d)throw Error('division');if(d<0n){n=-n;d=-d}const g=gcd(n,d),a=n/g,b=d/g;if(a.toString().length>128||b.toString().length>128)throw Error('precision cap');return [a,b]};
+  const dec=s=>{const m=/^([+-]?)(\d*)(?:\.(\d*))?$/.exec(String(s??'').trim());if(!m||!(m[2]||m[3]))throw Error('decimal');const f=m[3]||'';if((m[2]||'').length+f.length>40)throw Error('decimal');return ratio((m[1]==='-'?-1n:1n)*BigInt((m[2]||'0')+f),10n**BigInt(f.length))};
+  const sum=(a,b)=>ratio(a[0]*b[1]+b[0]*a[1],a[1]*b[1]);
+  const neg=a=>[-a[0],a[1]],div=(a,b)=>ratio(a[0]*b[1],a[1]*b[0]);
+  const pos=(bar,t)=>bar+':'+t[0].toString()+'/'+t[1].toString();
+  const addTarget=(node,where)=>{for(const a of targetAttrs)if(node.hasAttribute(a)){
+   const token=node.getAttribute(a).trim(),set=targets[a].get(token)||new Set();set.add(where);targets[a].set(token,set)
+  }};
+  let locationUncertain=false;
+  try{
+   for(const part of kid(doc.documentElement,'part')){
+    let divisions=ratio(1n);
+    for(const [bar,m] of kid(part,'measure').entries()){
+     let at=ratio(0n);
+     for(const x of m.children){
+      if(x.localName==='attributes'){
+       const d=direct(x,'divisions');if(d){divisions=dec(d.textContent);if(divisions[0]<=0n)throw Error('division')}
+      }else if(['backup','forward','note'].includes(x.localName)){
+       if(x.localName==='note'&&(direct(x,'grace')||direct(x,'chord')))continue;
+       const d=direct(x,'duration');if(!d)throw Error('duration');
+       const delta=div(dec(d.textContent),divisions);at=sum(at,x.localName==='backup'?neg(delta):delta)
+      }else if(x.localName==='barline'){
+       const l=x.getAttribute('location')||'right';
+       addTarget(x,l==='right'?pos(bar+1,ratio(0n)):l==='left'?pos(bar,ratio(0n)):pos(bar,at))
+      }else if(x.localName==='sound'||x.localName==='direction'){
+       const list=x.localName==='sound'?[x]:kid(x,'sound');
+       for(const y of list){
+        const off=direct(y,'offset')||(x.localName==='direction'?direct(x,'offset'):null);
+        const point=off?sum(at,div(dec(off.textContent),divisions)):at;
+        addTarget(y,pos(bar,point))
+       }
+      }
+     }
+    }
+   }
+  }catch{locationUncertain=true}
+  let reason='';
+  for(const s of active)for(const [attr,type] of [['dalsegno','segno'],['tocoda','coda']])if(s.hasAttribute(attr)){
+   const name=s.getAttribute(attr).trim(),locations=targets[type].get(name);
+   if(!name||!locations?.size){if(!locationUncertain)reason=' Не найдена однозначная метка '+(type==='segno'?'Segno.':'Coda.')}
+   else if(locations.size>1)reason=' Метка '+(type==='segno'?'Segno':'Coda')+' встречается в нескольких позициях.'
+  }
+  if(locationUncertain&&!reason)reason=' Точное положение меток не подтверждено.'
+  throw Error('MusicXML содержит переходы D.C./D.S./Fine/Coda или скрытую репризу. Их воспроизведение пока не поддерживается.'+reason+' Импорт остановлен, чтобы не проиграть партитуру в неверном порядке. Исходный файл не изменён.');
+ }
+ if(reps.some(r=>r.hasAttribute('after-jump')))throw Error('MusicXML задаёт поведение репризы после перехода (after-jump). Эта семантика пока не поддерживается. Импорт остановлен; исходный файл не изменён.');
+ if(bars.some(b=>kid(b,'repeat').length>1||kid(b,'ending').length>1)||reps.some(r=>!['forward','backward'].includes(r.getAttribute('direction'))))throw Error('MusicXML содержит неизвестное направление репризы. Импорт остановлен; исходный файл не изменён.');
+ if(reps.length||endings.length){
+  // Use the same pure parser/validator as the actual supported I49 importer,
+  // but on independent temporary metadata only. It reports unsupported
+  // nested/three-ending/malformed repeat structures; never linearize them.
+  const partMeasures=kid(doc.documentElement,'part').map(part=>kid(part,'measure').length);
+  const probe={bars:partMeasures.reduce((n,x)=>Math.max(n,x),1)},warnings=new Set();
+  readScoreRepeatXML(doc,probe,warnings);
+  const issue=[...warnings].find(x=>x.startsWith('репризы не перенесены'));
+  if(issue||!probe.scoreRepeats?.length)throw Error('MusicXML содержит неподдерживаемую или неоднозначную репризу/вольту'+(issue?' ('+issue+')':'')+'. Импорт остановлен, чтобы сохранить правильный порядок воспроизведения. Исходный файл не изменён.');
+ }
+ const q=importBeforeI49RepeatGuard(raw);
+ // Guard against accidental silent fallback if actual import has a different
+ // measure context than preflight. Ordinary supported repeat data is intact.
+ if((q.importWarnings||[]).some(x=>typeof x==='string'&&x.startsWith('репризы не перенесены')))
+  throw Error('Не удалось перенести репризы/вольты без потери порядка воспроизведения. Импорт остановлен; исходный файл не изменён.');
+ const warnings=[];
+ if(markerOnly)warnings.push('Метки Segno/Coda без машинного перехода не управляют воспроизведением; графические знаки могут не перенестись. Проверьте исходник.');
+ // Text-only guide is not a machine-readable route. Keep ordinary text, and
+ // warn only for recognizable standalone navigation directions, not arbitrary
+ // prose/lyrics or words containing a substring.
+ const guide=by(doc,'words').some(x=>/^(?:d\s*\.\s*c\s*\.?|d\s*\.\s*s\s*\.?|da\s+capo|dal\s+segno)(?:\s+al\s+(?:fine|coda))?$|^(?:fine|to\s+coda|coda|segno)$/i.test(x.textContent.trim()));
+ if(guide)warnings.push('Текстовые указания переходов без машинного маршрута не меняют порядок воспроизведения. Проверьте исходную партитуру.');
+ if(warnings.length)q.importWarnings=[...new Set([...(q.importWarnings||[]),...warnings])];
+ return q;
+};
+
+</script>
+
+<style>
+/* Sonata I50: color-only revision of I49 Score palette; no size/layout or score SVG rules. */
+@media screen {
+ #scoreView.scoreUXI49{
+  --ux-bg:#14161a;--ux-card:#1d2025;--ux-control:#25282e;--ux-border:#4c5057;
+  --ux-hover:#30343b;--ux-text:#f4f5f6;--ux-muted:#a0a5ae;--ux-accent:#b9f568;
+  --ux-active:#36472a;--ux-active-text:#c5f58a;--ux-canvas:#101214;--ux-focus:#b9f568;
+  --ux-shadow:0 12px 30px #0006;--ux-paper-shadow:0 9px 24px #0005;
+ }
+ /* Shared header colors are applied only while Score is the visible view. */
+ .app:has(#scoreView.scoreUXI49:not([hidden]))>header{border-bottom-color:#4c5057}
+ .app:has(#scoreView.scoreUXI49:not([hidden]))>header :is(#theme,#settings,#appMenu099>summary){
+  background:#25282e;border-color:#4c5057;color:#f4f5f6
+ }
+ body.light #scoreView.scoreUXI49{
+  --ux-bg:#edf0ee;--ux-card:#f9faf9;--ux-control:#ffffff;--ux-border:#79867b;
+  --ux-hover:#e5e9e5;--ux-text:#202620;--ux-muted:#4d5c51;--ux-accent:#126b42;
+  --ux-active:#126b42;--ux-active-text:#fff;--ux-canvas:#d9e0db;--ux-focus:#126b42;
+  --ux-shadow:0 10px 24px #263b2b29;--ux-paper-shadow:0 7px 21px #263b2b26;
+ }
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header{
+  background:#f9faf9;border-bottom-color:#79867b;
+ }
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header :is(#theme,#settings,#appMenu099>summary){
+  background:#fff;border-color:#79867b;color:#202620;
+ }
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header .brand .accent{color:#126b42}
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header .nav button.active{
+  background:#126b42;color:#fff;
+ }
+ /* Score action labels/accent text and outlines must not use legacy light lime. */
+ body.light #scoreView.scoreUXI49 .accent{color:#126b42}
+ /* Existing Practice anchor has inline lime border and inherited color; only that anchor needs precedence. */
+ body.light #scoreView.scoreUXI49 a#sonataTutorialEntry{
+  border-color:#126b42!important;color:#126b42!important;
+ }
+ body.light #scoreView.scoreUXI49 :is(button.outline,#sonataTutorialEntry){
+  border-color:#126b42;color:#126b42;
+ }
+ body.light #scoreView.scoreUXI49 :is(button.outline,#sonataTutorialEntry):hover:not(:disabled){
+  background:#e5e9e5;border-color:#126b42;color:#126b42;
+ }
+ body.light #scoreView.scoreUXI49 :is(button.active,button.primary,#play,#addBar),
+ body.light #scoreView.scoreUXI49 .scoreRibbonAdvanced39[open]>summary{
+  background:#126b42;border-color:#126b42;color:#fff;
+ }
+ body.light #scoreView.scoreUXI49 :is(button.active,button.primary,#play,#addBar):hover:not(:disabled),
+ body.light #scoreView.scoreUXI49 .scoreRibbonAdvanced39[open]>summary:hover{
+  background:#0b5734;border-color:#0b5734;color:#fff;
+ }
+ body.light #scoreView.scoreUXI49 :is(button,input,select,summary):focus-visible{
+  outline-color:#126b42;
+ }
+ body.light #scoreView.scoreUXI49 :is(input[type=checkbox],input[type=range]){accent-color:#126b42}
+ /* The generic dialogs/popover sit outside Score; scope to active Score view. */
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) .accent{color:#126b42}
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) :is(button.primary,button.active,button[aria-pressed="true"]){
+  background:#126b42;border-color:#126b42;color:#fff;
+ }
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) :is(button.primary,button.active,button[aria-pressed="true"]):hover:not(:disabled){
+  background:#0b5734;border-color:#0b5734;color:#fff;
+ }
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) button.outline{
+  background:transparent;border-color:#126b42;color:#126b42;
+ }
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) :is(button,input,select,summary):focus-visible{
+  outline-color:#126b42;
+ }
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) :is(input[type=checkbox],input[type=range]){accent-color:#126b42}
+}
+
+</style>
+
+<style>
+/* DAW workspace, scoped to wide desktop; Score / Android unchanged. */
+#dawAddChannelI50{display:none}
+@media screen and (min-width:900px){
+ body.dawI50Active{--daw50-panel:#25282e;--daw50-surface:#1d2025;--daw50-raised:#30343b;--daw50-line:#4c5057;--daw50-text:#f2f3f5;--daw50-muted:#b9bec5;--daw50-accent:#b9f568;--daw50-on:#263b17}
+ body.light.dawI50Active{--daw50-panel:#f9faf9;--daw50-surface:#edf0ee;--daw50-raised:#fff;--daw50-line:#79867b;--daw50-text:#202620;--daw50-muted:#4d5c51;--daw50-accent:#126b42;--daw50-on:#fff}
+ body.dawI50Active .app>header{height:52px;min-height:52px;padding:4px 14px;gap:12px}
+ body.dawI50Active .app>header .logo{max-height:38px}
+ body.dawI50Active .app>header :is(#theme,#settings,#appMenu099>summary){background:var(--daw50-panel);border:1px solid var(--daw50-line);color:var(--daw50-text);border-radius:7px}
+ body.dawI50Active .layout:has(#sampleSidebar099:not([hidden])){grid-template-columns:clamp(196px,17vw,240px) minmax(0,1fr)}
+ #dawView.dawUXI50{padding:5px;gap:4px;--surface:var(--daw50-surface);--raised:var(--daw50-raised);--line:var(--daw50-line);--text:var(--daw50-text);--muted:var(--daw50-muted);color:var(--text);min-width:0}
+ #dawView.dawUXI50>.dawtop{display:flex;align-items:center;gap:3px;flex-wrap:nowrap!important;min-height:36px;padding:3px 5px;background:var(--daw50-panel);border:1px solid var(--daw50-line);border-radius:7px;position:relative;z-index:20}
+ #dawView.dawUXI50>.dawtop h1{font-size:13px;font-weight:800;letter-spacing:.04em}
+ #dawView.dawUXI50>.dawtop>.grow{flex:1;min-width:0;display:block}
+ #dawView.dawUXI50 .studio-pattern070{min-width:0;gap:3px}
+ #dawView.dawUXI50 #pattern070{max-width:100px;min-width:65px}
+ #dawView.dawUXI50>.dawtop :is(button,select,input[type=number]),#dawView.dawUXI50>.dawwindowbar button{height:28px;min-height:28px;padding:3px 7px;font-size:11px;line-height:1.2;border-radius:5px}
+ #dawView.dawUXI50>.dawtop .iconAction088{width:28px;min-width:28px;padding:0}
+ #dawView.dawUXI50>.dawtop :is(.studio-time070,.studio-position070){font-variant-numeric:tabular-nums;white-space:nowrap;min-width:28px}
+ #dawView.dawUXI50>.dawtop #bpm070{width:44px}
+ #dawView.dawUXI50>.dawtop>label:not([hidden]){display:flex;align-items:center;gap:3px;white-space:nowrap;flex:none}
+ #dawView.dawUXI50>.dawtop .studio-pattern070{flex-wrap:nowrap;flex-shrink:0}
+ #dawView.dawUXI50>.dawwindowbar{background:var(--daw50-panel);padding:3px;gap:3px;border-radius:7px;flex-wrap:nowrap;min-height:35px}
+ #dawView.dawUXI50>.dawwindowbar .grow{min-width:0;flex:1}
+ #dawView.dawUXI50>.dawwindowbar button{padding:3px 8px;white-space:nowrap}
+ #dawView.dawUXI50>.dawwindowbar button.active{background:var(--daw50-accent);color:var(--daw50-on);font-weight:650}
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058) button:not(.primary):not(.active){border:1px solid var(--daw50-line);background:var(--daw50-raised);color:var(--daw50-text)}
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058) :is(select,input[type=number]){background:var(--daw50-raised);color:var(--daw50-text);border:1px solid var(--daw50-line)}
+ #dawView.dawUXI50 .primary,#dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058) button.active{background:var(--daw50-accent);color:var(--daw50-on);border-color:var(--daw50-accent)}
+ body.light.dawI50Active #dawView.dawUXI50{--accent:#126b42}
+ body.light.dawI50Active #sampleSidebar099{--accent:#126b42}
+ body.light.dawI50Active #sampleSidebar099 .browser-tabs083 button.active{background:#126b42;color:white;border-color:#126b42}
+ #dawView.dawUXI50 button:focus-visible,#sampleSidebar099 button:focus-visible{outline:2px solid var(--daw50-accent);outline-offset:-2px}
+ #dawView.dawUXI50 .daw50Menu{position:relative;flex:none;z-index:40;color:var(--daw50-text)}
+ #dawView.dawUXI50 .daw50Menu>summary{list-style:none;padding:6px 8px;min-height:28px;line-height:14px;cursor:pointer;background:var(--daw50-raised);border:1px solid var(--daw50-line);border-radius:5px;font-size:11px;white-space:nowrap;user-select:none}
+ #dawView.dawUXI50 .daw50Menu>summary::-webkit-details-marker{display:none}
+ #dawView.dawUXI50 .daw50Menu[open]>summary{box-shadow:inset 0 -2px var(--daw50-accent)}
+ #dawView.dawUXI50 .daw50MenuPanel{position:absolute;right:0;top:calc(100% + 4px);display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-width:220px;width:max-content;max-width:min(420px,65vw);padding:8px;background:var(--daw50-panel);border:1px solid var(--daw50-line);border-radius:7px;box-shadow:0 10px 24px #0006;z-index:90}
+ #dawView.dawUXI50 .daw50Menu:not([open])>.daw50MenuPanel{display:none}
+ #dawView.dawUXI50 .daw50MenuPanel :is(button,select,input[type=number]){min-height:28px;font-size:11px;padding:4px 7px;border-radius:5px}
+ #dawView.dawUXI50 .daw50MenuPanel button.iconAction088{width:auto;min-width:80px;text-indent:0;font-size:11px!important;display:inline-flex;justify-content:center;align-items:center}
+ #dawView.dawUXI50 .daw50MenuPanel button.iconAction088::before{display:none}
+ #dawView.dawUXI50 #dawStage{min-width:0;background:var(--daw50-surface);border:1px solid var(--daw50-line);border-radius:8px}
+ #dawView.dawUXI50 .dawfloat{border:1px solid var(--daw50-line);border-radius:6px;box-shadow:0 8px 18px #0004}
+ #dawView.dawUXI50 .windowhead{background:var(--daw50-panel);border-color:var(--daw50-line);min-height:31px;padding:3px 7px;gap:4px}
+ #dawView.dawUXI50 .windowhead strong{font-size:12px;color:var(--daw50-text)}
+ #dawView.dawUXI50 #dawStage[data-i50-panel] :is(#playlistWindow070,#rackWindow,#rollWindow,#mixerWindow,#patternsWindow):not([hidden]){position:absolute!important;inset:0!important;width:auto!important;height:auto!important;box-shadow:none;border-radius:6px;z-index:2!important}
+ #dawView.dawUXI50 #dawStage[data-i50-panel=rack]{--rack50-height:clamp(170px,33%,230px)}
+ #dawView.dawUXI50 #dawStage[data-i50-panel=rack] #rackWindow:not([hidden]){inset:0 0 calc(100% - var(--rack50-height)) 0!important;z-index:3!important}
+ #dawView.dawUXI50 #dawStage[data-i50-panel=rack] #playlistWindow070:not([hidden]){inset:calc(var(--rack50-height) + 4px) 0 0 0!important}
+ #dawView.dawUXI50 #dawStage[data-i50-panel=patterns] #patternsWindow:not([hidden]){inset:0 auto 0 0!important;width:min(270px,32%)!important;z-index:3!important}
+ #dawView.dawUXI50 #dawStage[data-i50-panel=patterns] #playlistWindow070:not([hidden]){inset:0 0 0 calc(min(270px,32%) + 4px)!important}
+ #dawView.dawUXI50 #dawStage[data-i50-panel] :is(#playlistWindow070,#rackWindow,#rollWindow,#mixerWindow,#patternsWindow)>.windowhead{cursor:default}
+ #dawView.dawUXI50 #dawStage[data-i50-panel] :is(#playlistWindow070,#rackWindow,#rollWindow,#mixerWindow,#patternsWindow) :is(.windowgrip,.dock-select052,.pin052){display:none!important}
+ #dawView.dawUXI50 #dawStage[data-i50-panel] :is(#rackWindow,#rollWindow,#mixerWindow,#patternsWindow)>.windowhead>.wincontrol:not(:last-child),#dawView.dawUXI50 #dawStage[data-i50-panel] #playlistWindow070>.windowhead>button{display:none!important}
+ #dawView.dawUXI50 .playliststage{padding:5px;gap:5px}
+ #dawView.dawUXI50 .playliststage .playlist{border-radius:5px}
+ #dawView.dawUXI50 #playlist .plhead{background:var(--daw50-panel)}
+ #dawView.dawUXI50 #playlist .arr-head072{background:var(--daw50-surface)}
+ #dawView.dawUXI50 #dawAddChannelI50{display:inline-flex;align-items:center;font-size:11px;padding:4px 8px;min-height:26px}
+ #dawView.dawUXI50 #rackWindow .windowbody{padding:5px}
+ #dawView.dawUXI50 #rackWindow .source-racklist058{flex:1;max-height:none;overflow:auto}
+ #dawView.dawUXI50 #rackWindow .source-pane058{min-height:0;gap:3px}
+ #dawView.dawUXI50 #rollWindow .windowbody{padding:4px;overflow:hidden}
+ #dawView.dawUXI50 #sourceRoll058{padding:3px;gap:3px;overflow:visible;min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+ #dawView.dawUXI50 #sourceRoll058 .source-toolbar058{min-width:0;width:100%;max-width:100%;box-sizing:border-box;padding:3px;gap:4px;background:var(--daw50-panel);border:1px solid var(--daw50-line);border-radius:5px;position:relative;z-index:10}
+ #dawView.dawUXI50 #sourceRoll058 .source-toolbar058:first-child{z-index:12}
+ #dawView.dawUXI50 #sourceRoll058 .source-toolbar058 :is(button,select,input[type=number]){min-height:27px;font-size:11px;padding:4px 6px;max-width:160px}
+ #dawView.dawUXI50 #sourceRoll058 .source-toolbar058 .daw50Menu{margin-left:auto}
+ #dawView.dawUXI50 #sourceRoll058 .source-toolbar058 .rawLabel077{font-size:10px}
+ body.light.dawI50Active #sourceRoll058 .rawLabel077{color:#6654a3}
+ #dawView.dawUXI50 #sourceRoll058 .source-scroll058{min-height:150px;min-width:0;width:100%;max-width:100%;flex:1;overscroll-behavior:contain}
+ #dawView.dawUXI50 #mixerWindow .windowbody{padding:6px;overflow:auto}
+ #dawView.dawUXI50 #mixerWindow #mixerView{min-height:100%;height:auto;overflow:visible}
+ #dawView.dawUXI50 #mixerWindow #mixerTracks{margin:4px 0;gap:5px;padding:0 2px 6px;align-items:start}
+ #dawView.dawUXI50 #mixerWindow .prochannel{width:124px;min-width:124px;padding:7px;gap:5px;background:var(--daw50-panel);border-radius:6px}
+ #dawView.dawUXI50 #mixerWindow .prochannel h3{min-height:16px;line-height:16px}
+ #dawView.dawUXI50 #mixerWindow .prochannel small{min-height:0}
+ #dawView.dawUXI50 #mixerWindow .prochannel :is(button,select){min-height:25px;border:1px solid var(--daw50-line)}
+ body.dawI50Active #sampleSidebar099{display:flex;flex-direction:column;min-height:0;padding:5px;gap:4px;overflow:hidden;color:var(--daw50-text);background:var(--daw50-surface);border-color:var(--daw50-line);--surface:var(--daw50-surface);--raised:var(--daw50-raised);--line:var(--daw50-line);--text:var(--daw50-text);--muted:var(--daw50-muted)}
+ body.dawI50Active #sampleSidebar099[hidden]{display:none}
+ body.dawI50Active #sampleSidebar099 .vstBrowserTabs{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:3px;padding:0;background:transparent}
+ body.dawI50Active #sampleSidebar099 .vstBrowserTabs button{padding:5px 3px;font-size:10px;min-height:28px;white-space:nowrap;border-radius:5px;border:1px solid var(--daw50-line);overflow:hidden;text-overflow:ellipsis}
+ body.dawI50Active #sampleSidebar099 .vstBrowserTabs button.active{background:var(--daw50-accent);color:var(--daw50-on)}
+ body.dawI50Active #sampleSidebar099>.dawbrowser{flex:1;min-height:0;height:auto;max-height:none;width:100%;padding:7px;overflow:hidden;gap:4px;border-radius:6px}
+ body.dawI50Active #sampleSidebar099>.dawbrowser[hidden]{display:none}
+ body.dawI50Active #sampleSidebar099 .browserScroll101{min-height:0;flex:1;overflow:auto;padding-right:2px}
+ body.dawI50Active #sampleSidebar099 h3{font-size:12px;margin:2px 0 5px}
+ body.dawI50Active #sampleSidebar099 :is(button,input:not([type=file]),select){min-height:27px;padding:4px 5px;font-size:11px;border-radius:5px}
+ body.dawI50Active #sampleSidebar099 .sample-controls052{margin:4px 0;gap:4px}
+ body.dawI50Active #sampleSidebar099 .sample-controls052 label{font-size:10px}
+ body.dawI50Active #sampleSidebar099 .sample-controls052 input[type=checkbox]{min-height:0}
+ body.dawI50Active #sampleSidebar099 .browser-disk083{min-height:0;gap:4px}
+ body.dawI50Active #sampleSidebar099 .browser-tabs083{gap:2px}
+ body.dawI50Active #sampleSidebar099 .browser-tabs083 button{font-size:10px;padding:3px}
+ body.dawI50Active #sampleSidebar099 .panel-note{margin:4px 0;font-size:10px;line-height:1.35}
+ body.dawI50Active #sampleSidebar099 .browserPreview075{flex:none;min-height:0}
+}
+
+</style>
+<script>
+/* I50: presentation-only DAW workspace; existing controls and editors are retained. */
+(()=>{
+ 'use strict';
+ const root=$('dawView'),stage=$('dawStage'),top=root?.querySelector(':scope>.dawtop'),bar=root?.querySelector(':scope>.dawwindowbar');
+ if(!root||!stage||!top||!bar||document.documentElement.classList.contains('sonata-android103'))return;
+ const wide=matchMedia('(min-width:900px)'),keys=['playlist','rack','roll','mixer','patterns'],win=k=>$(winIDs[k]);
+ let pane='playlist',workspace=true,busy=false,initialized=false;const originalTop=[...top.children],originalBar=[...bar.children];let savedFloat=null;const browserTabs=[...document.querySelectorAll('#sampleSidebar099 .vstBrowserTabs button')],tabText=browserTabs.map(b=>b.textContent);
+ function details(label,id,children,parent){
+  if(!children.length)return null;
+  const d=node('details',null,'daw50Menu');if(id)d.id=id;d.append(node('summary',label));
+  const content=node('div',null,'daw50MenuPanel');content.append(...children);d.append(content);parent.append(d);
+  content.addEventListener('click',ev=>{if(ev.target.closest('button'))d.open=false});
+  return d;
+ }
+ function compactTop(){
+  if(initialized)return;initialized=true;for(let i=0;i<browserTabs.length;i++){browserTabs[i].title=tabText[i];browserTabs[i].textContent=['Звуки','VST','Менеджер'][i]||tabText[i]}
+  const extras=['dawTempoMap','dawSave','dawMidiExport082','dawWavExport','takeOpen','inputOptionsI16'].map($).filter(Boolean);
+  for(const n of [...top.children])if(n.tagName==='BUTTON'&&!n.id&&['MIDI','♩'].includes(n.textContent.trim()))extras.push(n);
+  const score=$('dawScore');const more=details('Файл / MIDI ▾','dawMoreI50',extras,top);
+  if(score)bar.append(score);
+  $('dawStop')?.after($('record070'));
+  const zooms=[...bar.children].filter(n=>n.tagName==='BUTTON'&&!n.id);
+  const tabs=keys.map(k=>$('toggle'+k)).filter(Boolean);bar.prepend(...tabs);
+  const b=btn('Окна',()=>{workspace=!workspace;applyMode();},'');b.id='dawWorkspaceI50';b.title='Переключить закреплённое рабочее пространство и свободные окна';bar.append(b);
+  b.setAttribute('aria-pressed','false');
+  if(zooms.length)bar.append(...zooms);
+  if(!$('dawAddChannelI50')){
+   const add=btn('＋ Канал',()=> $('dawTrackAdd').click());add.id='dawAddChannelI50';add.title='Добавить инструмент (канал проекта)';add.setAttribute('aria-label',add.title);
+   win('rack').querySelector('.windowhead .wincontrol')?.before(add);
+  }
+ }
+ const oldShow=showWin,oldSwitch=switchView;
+ function updateTitles(){
+  const b=$('dawWorkspaceI50');if(b){b.textContent=workspace?'Окна ↗':'Док ▦';b.setAttribute('aria-pressed',String(workspace));b.title=workspace?'Свободные перетаскиваемые окна':'Вернуться к закреплённому рабочему пространству'}
+  for(const k of keys){const b=$('toggle'+k);if(!b)continue;const on=workspace&&wide.matches&&view==='daw'?k===pane:!win(k).hidden;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));}
+ }
+ function centerRoll(){
+  requestAnimationFrame(()=>{
+   if(view!=='daw'||pane!=='roll'||!workspace)return;
+   const sc=sourceRoll058.querySelector('.rawScroll077');if(!sc||sc.scrollTop>0)return;
+   const lane=sourceLane058(),pitches=lane?.events?.flatMap(e=>e.p)||[];
+   scrollRollPitch102(pitches.length?clamp(Math.round((Math.min(...pitches)+Math.max(...pitches))/2),0,127):60);
+  });
+ }
+ function focus(k){
+  if(busy)return;busy=true;pane=k;
+  try{
+   stage.dataset.i50Panel=k;
+   for(const name of keys){
+    const show=name===k||(name==='playlist'&&['rack','patterns'].includes(k));
+    // Preserve all existing control handlers and source/project model.
+    if(show&&win(name).hidden)oldShow(name,true);else if(!show)win(name).hidden=true;
+   }
+   dockLayout052();updateTitles();if(k==='roll')centerRoll();
+  }finally{busy=false}
+ }
+ function releaseDock(){
+  delete stage.dataset.i50Panel;
+  if(savedFloat){for(const [k,style] of savedFloat){if(style==null)win(k).removeAttribute('style');else win(k).setAttribute('style',style)}savedFloat=null;dockLayout052();for(const k of keys)if(!win(k).hidden&&k!=='playlist'){fitWin(win(k));raiseWin(win(k))}}
+ }
+ function applyMode(){
+  const desktop=wide.matches&&view==='daw';
+  document.body.classList.toggle('dawI50Active',desktop);
+  root.classList.toggle('dawUXI50',desktop);
+  if(desktop){compactTop();if(workspace){if(!savedFloat)savedFloat=new Map(keys.map(k=>[k,win(k).getAttribute('style')]));focus(pane)}else releaseDock()}
+  else {releaseDock();if(initialized&&!wide.matches){top.append(...originalTop);bar.append(...originalBar);$('dawMoreI50')?.remove();$('dawWorkspaceI50')?.remove();browserTabs.forEach((b,i)=>b.textContent=tabText[i]);initialized=false;}}
+  if(!workspace&&view==='daw'&&pane==='roll')renderSource058()
+  updateTitles();
+ }
+ showWin=function(k,on){
+  if(!busy&&wide.matches&&view==='daw'&&workspace&&keys.includes(k)){
+   if(on===false){if(pane===k&&k!=='playlist'){oldShow(k,false);focus('playlist')}return}
+   if(on===undefined&&pane===k&&k!=='playlist')focus('playlist');else focus(k);
+   return;
+  }
+  return oldShow(k,on);
+ };
+ switchView=function(v){const result=oldSwitch(v);applyMode();return result};
+ const beforeRoll=sourceRollRender058;
+ function compactRoll(){
+  if(!wide.matches||!workspace||view!=='daw'||!sourcePat058()?.raw077)return;
+  const bs=[...sourceRoll058.querySelectorAll(':scope>.source-toolbar058')];if(bs.length!==2)return;
+  const [a,b]=bs;if(a.querySelector('.daw50Menu'))return;
+  const title=n=>n.textContent.trim();
+  const raw=a.querySelector('.rawLabel077');if(raw){raw.title=raw.textContent;raw.textContent='DAW MIDI';}
+  for(const n of [...b.children]){
+   const txt=title(n),labels={'Длина (тики)':'Длина','Перейти к ноте':'Нота'};
+   if(n.tagName==='LABEL'&&labels[txt]){n.title=txt;const t=[...n.childNodes].find(x=>x.nodeType===3);if(t)t.nodeValue=labels[txt]}
+   if(n.tagName==='BUTTON'&&['− Zoom','+ Zoom'].includes(txt)){n.title=txt;n.textContent=txt[0];}
+  }
+  const extraA=[...a.children].filter(n=>['sampleSettingsSource821','patternNotation092','filter16'].includes(n.id)||['Партитура','В партитуру…'].includes(title(n)));
+  details('Связь / выбор ▾','dawRollMoreA50',extraA,a);
+  const extraB=[...b.children].filter(n=>['exprOpen079','slideDraw080','slide080','porta080','assignGroup081','selectGroup081'].includes(n.id)||title(n).startsWith('Цвет / Slide group')||
+    ['−1','+1','Velocity','Дублировать','Удалить'].includes(title(n))||n.tagName==='SELECT'&&title(n).startsWith('Выбор ноты по ID'));
+  details('Правка ▾','dawRollMoreB50',extraB,b);
+ }
+ sourceRollRender058=function(...args){const result=beforeRoll(...args);compactRoll();return result};
+ window.addEventListener('resize',()=>{applyMode();if(view==='daw'&&pane==='roll')renderSource058()});
+ document.addEventListener('pointerdown',ev=>{for(const d of root.querySelectorAll('details.daw50Menu[open]'))if(!d.contains(ev.target))d.open=false},true);
+ window.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;const open=[...root.querySelectorAll('details.daw50Menu[open]')];if(open.length){for(const d of open)d.open=false;ev.preventDefault();ev.stopImmediatePropagation()}},true);
+ // Old free-window resize/move remains available in Окна. Do not write window coordinates in dock mode.
+ const oldDrag=windowDrag;windowDrag=function(e,w,resize){if(wide.matches&&view==='daw'&&workspace&&keys.some(k=>win(k)===w))return;return oldDrag(e,w,resize)};
+ const oldMax=maximizeWin;maximizeWin=function(k){if(wide.matches&&view==='daw'&&workspace&&keys.includes(k))return;return oldMax(k)};
+ applyMode();
+})();
+
+</script>
+
+<style>
+/* Sonata I51 · controlled tactile matte material. Color/paint only; no glass/filter/animation. */
+@media screen {
+ #scoreView.scoreUXI49{
+  --tactile-card:linear-gradient(180deg,#22252a 0%,#1d2025 100%);
+  --tactile-control:linear-gradient(180deg,#30333a 0%,#25282e 100%);
+  --tactile-hover:linear-gradient(180deg,#383c43 0%,#2d3138 100%);
+  --tactile-active:linear-gradient(180deg,#304027 0%,#36472a 100%);
+  --tactile-play:linear-gradient(180deg,#c3f77e 0%,#b9f568 100%);
+  --tactile-card-edge:inset 0 1px 0 #ffffff0b,0 2px 4px #0004;
+  --tactile-raised:inset 0 1px 0 #ffffff12,0 1px 2px #0005;
+  --tactile-pressed:inset 0 2px 3px #0005,inset 0 -1px 0 #ffffff0b;
+  --tactile-panel-edge:inset 0 1px 0 #ffffff10,0 9px 22px #0007;
+ }
+ body.light #scoreView.scoreUXI49{
+  --tactile-card:linear-gradient(180deg,#f9faf9 0%,#f4f6f4 100%);
+  --tactile-control:linear-gradient(180deg,#ffffff 0%,#f2f4f2 100%);
+  --tactile-hover:linear-gradient(180deg,#f5f8f5 0%,#e5e9e5 100%);
+  --tactile-active:linear-gradient(180deg,#0d5f3a 0%,#126b42 100%);
+  --tactile-play:linear-gradient(180deg,#126b42 0%,#0d5f3a 100%);
+  --tactile-card-edge:inset 0 1px 0 #ffffff,0 2px 4px #24372a18;
+  --tactile-raised:inset 0 1px 0 #ffffff,0 1px 2px #26382a21;
+  --tactile-pressed:inset 0 2px 3px #082c1a45,inset 0 -1px 0 #ffffff13;
+  --tactile-panel-edge:inset 0 1px 0 #fff,0 9px 22px #26382a27;
+ }
+ /* Single subtle elevation per functional panel; the work/page/notational canvas is untouched. */
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.keyboard-panel,.scoreTools095,.scoreInputRecord098,.scorePad095){
+  background-image:var(--tactile-card);box-shadow:var(--tactile-card-edge);
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.key-controls,.scoreTools095,.scoreInputRecord098,.scoreRibbonAdvancedBody39) :is(button,select,input[type=number]):not(:disabled){
+  background-image:var(--tactile-control);
+  box-shadow:var(--tactile-raised);
+  transition:background-color .12s,border-color .12s,color .12s;
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.key-controls,.scoreTools095,.scoreInputRecord098,.scoreRibbonAdvancedBody39) :is(button,select):hover:not(:disabled){
+  background-image:var(--tactile-hover);
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.key-controls,.scoreTools095,.scoreInputRecord098,.scoreRibbonAdvancedBody39) :is(button.active,button.primary,#addBar):not(:disabled){
+  background-image:var(--tactile-active);
+  box-shadow:var(--tactile-pressed);
+ }
+ #scoreView.scoreUXI49 .transport #play:not(:disabled){
+  background-image:var(--tactile-play)!important;
+  box-shadow:var(--tactile-raised);
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.key-controls,.scoreTools095,.scoreInputRecord098,.scoreRibbonAdvancedBody39) button:active:not(:disabled){
+  transform:none;box-shadow:var(--tactile-pressed);
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary{
+  transition:background-color .12s,border-color .12s,color .12s;
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary:hover{
+  background-image:var(--tactile-hover);box-shadow:var(--tactile-raised);
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39[open]>summary{
+  background-image:var(--tactile-active);box-shadow:var(--tactile-pressed);
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39{
+  background-image:var(--tactile-card);box-shadow:var(--tactile-panel-edge);
+ }
+ #scoreView.scoreUXI49 a#sonataTutorialEntry{
+  box-shadow:var(--tactile-raised);
+ }
+ /* Same workstation material in header and modal controls, scoped to visible Score. */
+ .app:has(#scoreView.scoreUXI49:not([hidden]))>header :is(#theme,#settings,#appMenu099>summary){
+  background-image:linear-gradient(180deg,#30333a,#25282e);
+  box-shadow:inset 0 1px 0 #ffffff12,0 1px 2px #0005;
+ }
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header :is(#theme,#settings,#appMenu099>summary){
+  background-image:linear-gradient(180deg,#fff,#eef1ee);
+  box-shadow:inset 0 1px 0 #fff,0 1px 2px #26382a21;
+ }
+ body:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover){
+  background-image:linear-gradient(180deg,#22252a,#1d2025);
+  box-shadow:inset 0 1px 0 #ffffff10,0 10px 24px #0007;
+ }
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover){
+  background-image:linear-gradient(180deg,#fff,#f4f6f4);
+  box-shadow:inset 0 1px 0 #fff,0 10px 24px #26382a27;
+ }
+ body:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) :is(button,select):not(:disabled){
+  box-shadow:inset 0 1px 0 #ffffff12,0 1px 2px #0005;
+  transition:background-color .12s,border-color .12s,color .12s;
+ }
+ body.light:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) :is(button,select):not(:disabled){
+  box-shadow:inset 0 1px 0 #fff5,0 1px 2px #26382a21;
+ }
+ body:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) button:active:not(:disabled){
+  transform:none;box-shadow:inset 0 2px 3px #0004;
+ }
+}
+@media (prefers-reduced-motion:reduce){
+ #scoreView.scoreUXI49 *,body:has(#scoreView.scoreUXI49:not([hidden])) :is(dialog,#popover) *{
+  transition:none!important;
+ }
+}
+
+</style>
+
+<style>
+/* Sonata I51 DAW tactile chrome — same matte material as Score, desktop I50 only. */
+@media screen and (min-width:900px){
+ body.dawI50Active{
+  --daw-tactile-card:linear-gradient(180deg,#292c32,#25282e);
+  --daw-tactile-control:linear-gradient(180deg,#363a41,#30343b);
+  --daw-tactile-hover:linear-gradient(180deg,#3b4047,#30343b);
+  --daw-tactile-accent:linear-gradient(180deg,#c3f77e,#b9f568);
+  --daw-tactile-selected:linear-gradient(180deg,#304027,#36472a);
+  --daw-tactile-edge:inset 0 1px 0 #ffffff0b,0 2px 4px #0004;
+  --daw-tactile-raised:inset 0 1px 0 #ffffff12,0 1px 2px #0005;
+  --daw-tactile-pressed:inset 0 2px 3px #0005,inset 0 -1px 0 #ffffff0b;
+  --daw-tactile-panel:inset 0 1px 0 #ffffff10,0 9px 22px #0007;
+ }
+ body.light.dawI50Active{
+  --daw-tactile-card:linear-gradient(180deg,#f9faf9,#f4f6f4);
+  --daw-tactile-control:linear-gradient(180deg,#fff,#f2f4f2);
+  --daw-tactile-hover:linear-gradient(180deg,#f5f8f5,#e5e9e5);
+  --daw-tactile-accent:linear-gradient(180deg,#126b42,#0d5f3a);
+  --daw-tactile-selected:linear-gradient(180deg,#0d5f3a,#126b42);
+  --daw-tactile-edge:inset 0 1px 0 #fff,0 2px 4px #24372a18;
+  --daw-tactile-raised:inset 0 1px 0 #fff,0 1px 2px #26382a21;
+  --daw-tactile-pressed:inset 0 2px 3px #082c1a45,inset 0 -1px 0 #ffffff13;
+  --daw-tactile-panel:inset 0 1px 0 #fff,0 9px 22px #26382a27;
+ }
+ body.dawI50Active .app>header :is(#theme,#settings,#appMenu099>summary){
+  background-image:var(--daw-tactile-card);box-shadow:var(--daw-tactile-raised);
+ }
+ body.light.dawI50Active .app>header .brand .accent{color:#126b42}
+ body.light.dawI50Active .app>header .nav button.active{background:#126b42;color:#fff}
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058){
+  background-image:var(--daw-tactile-card);box-shadow:var(--daw-tactile-edge);
+ }
+ #dawView.dawUXI50 .daw50MenuPanel{
+  background-image:var(--daw-tactile-card);box-shadow:var(--daw-tactile-panel);
+ }
+ /* Only explicit toolbar controls, never playlist cells, piano-roll grid, waves, or mixer meters. */
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058,.daw50MenuPanel,.playlistTools088) :is(button,select,input[type=number]):not(:disabled),
+ #dawView.dawUXI50 .daw50Menu>summary,
+ body.dawI50Active #sampleSidebar099 :is(.vstBrowserTabs,.browser-tabs083) button:not(:disabled){
+  background-image:var(--daw-tactile-control);box-shadow:var(--daw-tactile-raised);
+  transition:background-color .12s,border-color .12s,color .12s;
+ }
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058,.daw50MenuPanel,.playlistTools088) :is(button,select):hover:not(:disabled),
+ #dawView.dawUXI50 .daw50Menu>summary:hover,
+ body.dawI50Active #sampleSidebar099 :is(.vstBrowserTabs,.browser-tabs083) button:hover:not(:disabled){
+  background-image:var(--daw-tactile-hover);
+ }
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058,.daw50MenuPanel,.playlistTools088) :is(button.active,button.primary):not(:disabled),
+ body.dawI50Active #sampleSidebar099 .vstBrowserTabs button.active{
+  background-image:var(--daw-tactile-accent);box-shadow:var(--daw-tactile-pressed);
+ }
+ body.dawI50Active #sampleSidebar099 .browser-tabs083 button.active{
+  background-image:var(--daw-tactile-selected);box-shadow:var(--daw-tactile-pressed);
+ }
+ /* I50 legacy Playlist tools used lime even in light; align only that active tool to the approved forest/white. */
+ body.light.dawI50Active #dawView.dawUXI50 .playlistTools088 button.active{
+  background-color:#126b42;border-color:#126b42;color:#fff;
+ }
+ body.light.dawI50Active #sampleSidebar099 :is(input[type=range],input[type=checkbox]){accent-color:#126b42}
+ /* The existing 'Из партитуры' is actionable (not disabled) but had pale cyan text in light. */
+ body.light.dawI50Active #dawView.dawUXI50 #scoreToDaw093{
+  color:#126b42;border-color:#126b42;background-image:var(--daw-tactile-control);
+ }
+ body.light.dawI50Active #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058,.daw50MenuPanel,.playlistTools088) button:disabled{
+  color:#59675d;opacity:.72;background-image:none;box-shadow:none;
+ }
+ #dawView.dawUXI50 .daw50Menu[open]>summary{
+  box-shadow:inset 0 -2px var(--daw50-accent),var(--daw-tactile-pressed);
+ }
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058,.daw50MenuPanel,.playlistTools088) button:active:not(:disabled),
+ body.dawI50Active #sampleSidebar099 :is(.vstBrowserTabs,.browser-tabs083) button:active:not(:disabled){
+  transform:none;box-shadow:var(--daw-tactile-pressed);
+ }
+}
+@media (prefers-reduced-motion:reduce) and (min-width:900px){
+ #dawView.dawUXI50 :is(.dawtop,.dawwindowbar,.windowhead,.source-toolbar058,.daw50MenuPanel,.playlistTools088) *,
+ body.dawI50Active #sampleSidebar099 :is(.vstBrowserTabs,.browser-tabs083) *{
+  transition:none!important;
+ }
+}
+
+</style>
 </body></html>
