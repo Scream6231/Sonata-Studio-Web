@@ -13851,7 +13851,65 @@ document.addEventListener('keydown',e=>{
   const di=pitchDiatonic(old)+dir,step='CDEFGAB'[((di%7)+7)%7];
   changePitch(s,{step,alter:keyAlter(step,k),octave:Math.floor(di/7)-1});
  }
+ function repeatPhraseI44(sel){
+  const t=tr(),start=sel.start,last=sel.end,v=sel.voice;
+  if(t.id!==sel.track||!Number.isInteger(start)||!Number.isInteger(last)||start>=last)return toast('Выберите однозначную фразу одного голоса.');
+  if(v===0&&t.events.some(e=>e.p.length&&voiceNumber(e)!==0))return toast('Выберите конкретный голос.');
+  const atStart=t.events.filter(e=>e.t===start&&e.p.length&&voiceNumber(e)===v),atLast=t.events.filter(e=>e.t===last&&e.p.length&&voiceNumber(e)===v);
+  if(atStart.length!==1||atLast.length!==1)return toast('Крайние ноты фразы неоднозначны.');
+  const end=last+atLast[0].d,span=end-start,dest=end,finish=end+span;
+  if(finish>projectEnd())return toast('Добавьте такты для повтора фразы.');
+  const overlap=(a,b,c,d)=>a<d&&c<b;
+  const source=t.events.filter(e=>voiceNumber(e)===v&&overlap(e.t,e.t+e.d,start,end)).sort((a,b)=>a.t-b.t);
+  if(source.length<2||source.some(e=>e.t<start||e.t+e.d>end))return toast('Фраза пересекает часть длительной ноты.');
+  for(let i=1;i<source.length;i++)if(source[i].t<source[i-1].t+source[i-1].d)return toast('События голоса пересекаются; повтор неоднозначен.');
+  if(source.some(e=>!rhythmicInfo(e.d)||rhythmicInfo(e.d).actual||e.beams827?.length))return toast('Повтор фразы с триолями, нестандартными длительностями или ручными рёбрами пока недоступен.');
+  if(t.events.some(e=>overlap(e.t,e.t+e.d,dest,finish)))return toast('Место для повтора фразы занято; ничего не изменено.');
+  if(linkedSpan(t,start,end)||linkedSpan(t,dest,finish))return toast('Сначала сделайте связанный клип независимым.');
+  if(p.scoreLayout?.sourceLayout||(p.scoreParts||[]).some(a=>a.scoreLayout?.sourceLayout))return toast('Импортированная фиксированная вёрстка: повтор фразы пока недоступен.');
+  // Relative internal bar boundaries and meter values must match; within one bar normal repetition is allowed.
+  function profile(a,b){
+   const out=[[0,meterAtBar(barAtTick(a))]];
+   for(let j=barAtTick(a)+1;j<p.bars;j++){const pos=barStart(j);if(pos>=b)break;out.push([pos-a,meterAtBar(j)])}
+   return out;
+  }
+  if(JSON.stringify(profile(start,end))!==JSON.stringify(profile(dest,finish)))return toast('Фраза не совпадает с границами или размерами места повтора.');
+  for(const e of source){
+   const a=keyAtTick(e.t),b=keyAtTick(e.t+span);
+   if(a.fifths!==b.fifths||a.mode!==b.mode)return toast('Место повтора имеет другую тональность.');
+  }
+  // Existing generic text/rehearsal marks and free lyrics have staff/time semantics; no guessing.
+  if((t.scoreDirections||[]).some(x=>x.tick>=start&&x.tick<finish)||(t.freeLyrics097||[]).some(x=>x.t>=start&&x.t<finish))return toast('В диапазоне есть отдельные слова или обозначения над станом. Повтор пока недоступен.');
+  const raw=Array.isArray(t.ranges)?t.ranges:[],rangeCopies=[];
+  const multiVoice=t.events.some(e=>voiceNumber(e)!==v&&overlap(e.t,e.t+e.d,start,end));
+  for(const r of raw){
+   if(!r||!Number.isFinite(r.start)||!Number.isFinite(r.end))continue;
+   if(r.kind==='slur'&&voiceNumber(r)!==v)continue;
+   // A slur end is an anchored note tick; inclusive source contact requires full containment.
+   const touches=r.kind==='slur'?r.start<end&&r.end>=start:overlap(r.start,r.end,start,end);
+   const target=r.kind==='slur'?r.start<finish&&r.end>=dest:overlap(r.start,r.end,dest,finish);
+   if(target)return toast('В месте повтора уже есть фразовое обозначение.');
+   if(!touches)continue;
+   if(r.start<start||r.end>(r.kind==='slur'?last:end))return toast('Выделение захватывает только часть лиги или динамической вилки.');
+   if(r.kind!=='slur'&&multiVoice)return toast('Динамическая вилка действует на весь стан; повтор одного голоса неоднозначен.');
+   rangeCopies.push({...clone(r),start:r.start+span,end:r.end+span});
+  }
+  if(raw.length+rangeCopies.length>512)return toast('Достигнут предел фразовых обозначений.');
+  const copies=source.map(e=>{const x=clone(e);x.t+=span;delete x.noteIdsI3;return x});
+  const events=[...t.events,...copies].sort((a,b)=>a.t-b.t),ranges=[...raw,...rangeCopies];
+  if(!compatible(events))return toast('Повтор фразы не проходит проверку голосов.');
+  const checked=cleanRanges({...t,events,ranges});
+  if(rangeCopies.some(r=>!checked.some(x=>x.kind===r.kind&&x.start===r.start&&x.end===r.end&&voiceNumber(x)===voiceNumber(r))))return toast('Повтор фразовых обозначений не прошёл проверку.');
+  if(edit(()=>{t.events=events;if(rangeCopies.length)t.ranges=ranges;selected=dest;cursor=finish;scorePitch=copies.find(e=>e.p.length)?.p[0]??null;scoreVoiceSelected=v})!==false){
+   window.clearVoiceTransferPhraseI42?.();
+   toast('Фраза повторена: '+copies.length+' событий, '+rangeCopies.length+' обозначений. Оригинал сохранён.');
+  }
+ }
+
  function repeat(){
+  const phrase=window.voiceTransferPhraseI42?.();
+  if(phrase?.blocked)return toast('Завершите редактирование лиги (Esc), затем выделите фразу.');
+  if(phrase)return repeatPhraseI44(phrase);
   const s=selectedNote(true);if(!s)return;
   const {t,e,m}=s,at=e.t+e.d,end=at+e.d;
   if(end>projectEnd())return toast('Добавьте такт перед повтором.');
@@ -13868,7 +13926,7 @@ document.addEventListener('keydown',e=>{
   const help=document.getElementById('helpView');if(help){
    const section=document.createElement('section');section.id='selectionKeysHelpI41';section.style.cssText='padding:14px;margin:12px 0;border:1px solid #8cc24a;border-radius:12px;background:#a2e66b12';
    const h=document.createElement('h2');h.textContent='Выбор и набор — разные режимы';section.append(h);
-   for(const txt of ['↖ / Esc — режим выбора. Щёлкните ноту, затем A–G для смены высоты без вставки новой. ↑↓ — шаг по тональности, Ctrl+↑↓ — октава. NumPad 7/8/9 меняют знак выбранной ноты.','R повторяет выбранную ноту или аккорд в следующем свободном месте, с новыми идентификаторами. Занятое место или связанная копия не перезаписываются.','N — последовательный буквенный набор. «Игра» — свободная игра на хроматической PC-клавиатуре. S в режиме выбора — фразировочная лига.']){
+   for(const txt of ['↖ / Esc — режим выбора. Щёлкните ноту, затем A–G для смены высоты без вставки новой. ↑↓ — шаг по тональности, Ctrl+↑↓ — октава. NumPad 7/8/9 меняют знак выбранной ноты.','R повторяет выбранную ноту, аккорд или выделенную Shift+клик фразу в следующем свободном месте, с новыми идентификаторами. Занятое место или связанная копия не перезаписываются.','N — последовательный буквенный набор. «Игра» — свободная игра на хроматической PC-клавиатуре. S в режиме выбора — фразировочная лига.']){
     const p=document.createElement('p');p.textContent=txt;section.append(p)
    }
    (document.getElementById('sonataSlurHelp')||document.getElementById('sonataTutorialIntro')||help.firstElementChild)?.after(section);
@@ -14207,6 +14265,144 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
+
+</script>
+
+<script>
+/* Quick marks are limited to the supported event-articulation and staff dynamics model. */
+(function(){
+ 'use strict';
+ function selectionI44(){
+  const error=text=>({error:text});
+  if(view!=='score'||scoreKeys095.active||!selectMode||live||playing)return error('Выберите ноту или фразу стрелкой ↖ (Esc из N).');
+  const phrase=window.voiceTransferPhraseI42?.(),t=tr();
+  if(phrase?.blocked)return error('Завершите или отмените выбор фразы / лиги.');
+  let events=[],v;
+  if(phrase){
+   if(phrase.track!==t.id)return error('Заново выберите фразу.');
+   v=phrase.voice;
+   events=t.events.filter(e=>e.p.length&&voiceNumber(e)===v&&e.t>=phrase.start&&e.t<=phrase.end).sort((a,b)=>a.t-b.t);
+  }else{
+   if(!Number.isInteger(selected)||!Number.isInteger(scorePitch))return error('Выберите звучащую ноту.');
+   events=t.events.filter(e=>e.t===selected&&voiceNumber(e)===scoreVoiceSelected&&e.p.includes(scorePitch));
+   if(events.length!==1)return error('Выберите конкретную ноту и голос.');
+   v=voiceNumber(events[0]);
+  }
+  if(!events.length)return error('Не найдено звучащих нот.');
+  if(!v&&t.events.some(e=>voiceNumber(e)>0))return error('Неоднозначный автоматический голос. Уточните конкретный голос.');
+  if(events.some(e=>e.p.length!==1||e.tieIn||t.events.some(n=>n!==e&&n.t===e.t&&voiceNumber(n)===v)))
+   return error('Часть аккорда или неоднозначная атака не поддерживается быстрыми штрихами.');
+  if(events.some(e=>(p.clipGroups||[]).some(g=>g.track===t.id&&linkInfo(p,g)&&e.t<barStart(g.start+g.length)&&barStart(g.start)<e.t+e.d)||
+      (p.midiClips||[]).some(c=>c.track===t.id&&!c.dawOnly076&&Number.isFinite(c.start)&&Number.isFinite(c.length)&&e.t<c.start+c.length&&c.start<e.t+e.d)))
+   return error('Сначала сделайте связанный клип независимым.');
+  return {project:p,t,events,first:events[0],voice:v};
+ }
+ function sameSelection(a,b){return !b.error&&a.project===b.project&&a.t===b.t&&a.events.length===b.events.length&&a.events.every((e,i)=>e===b.events[i]);}
+ function quickMenuI44(){
+  const plan=selectionI44(),d=pop('quick-expression');
+  const heading=node('h3','Динамика и штрихи');d.append(heading);
+  const close=btn('Закрыть',()=>{closePop();$('quickExpressionI44').focus({preventScroll:true})});
+  if(plan.error){
+   d.append(node('p',plan.error,'panel-note'),close);
+   return;
+  }
+  const header=node('p','Голос '+(plan.voice||'авто')+' · '+plan.events.length+' нот','panel-note');d.append(header);
+  const status=node('p','','panel-note');status.id='quickExpressionStatusI44';status.setAttribute('role','status');
+  const art=node('div',null,'quickExpressionGroupI44'),dyn=node('div',null,'quickExpressionGroupI44'),artButtons=[],dynButtons=[];
+  const conflicts=()=>plan.t.events.some(e=>e!==plan.first&&e.t===plan.first.t&&!!e.dynamic);
+  const guard=()=>{
+   if(!sameSelection(plan,selectionI44())){closePop();toast('Выделение изменилось. Откройте штрихи заново.');return false}return true;
+  };
+  function refresh(){
+   for(const [b,key] of artButtons){
+    const count=plan.events.filter(e=>e.articulation===key).length;
+    b.setAttribute('aria-pressed',String(count===plan.events.length?true:count?'mixed':false));
+    b.classList.toggle('active',count===plan.events.length);
+   }
+   for(const [b,key] of dynButtons){
+    const on=plan.first.dynamic===key;b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);
+    b.disabled=conflicts();b.title=conflicts()?'На этой доле уже есть динамика другого голоса':b.dataset.hint;
+   }
+   status.textContent=conflicts()?'На первой доле уже есть динамика другого голоса. Быстрая динамика недоступна.':'Повторное нажатие снимает знак. Штрих заменяет иной штрих только у выделенных нот.';
+  }
+  for(const [key,text,hint] of [['staccato','• Стаккато','Короткое исполнение'],['tenuto','— Тенуто','Полная длительность'],['accent','> Акцент','Усиленная атака']]){
+   const b=btn(text,()=>{
+    if(!guard())return;
+    const remove=plan.events.every(e=>e.articulation===key);
+    if(edit(()=>{for(const e of plan.events)if(remove)delete e.articulation;else e.articulation=key})!==false)refresh();else closePop();
+   });b.id='quickArtI44_'+key;b.title=hint;artButtons.push([b,key]);art.append(b);
+  }
+  for(const key of ['p','mp','mf','f']){
+   const b=btn(key,()=>{
+    if(!guard())return;
+    if(conflicts())return toast('На этой доле уже есть динамика другого голоса.');
+    if(edit(()=>{if(plan.first.dynamic===key)delete plan.first.dynamic;else plan.first.dynamic=key})!==false)refresh();else closePop();
+   });b.id='quickDynI44_'+key;b.dataset.hint='Динамика '+key+' с первой выбранной ноты, на весь стан до следующей отметки';dynButtons.push([b,key]);dyn.append(b);
+  }
+  d.append(node('b','Штрих для выделенных нот'),art,node('b','Динамика с первой ноты'),dyn,
+   node('small','Динамика действует на весь стан до следующей отметки; последующие существующие обозначения сохраняются.','muted'),status,
+   close);
+  // Keep the existing detailed editor available for a single valid selected attack only.
+  if(plan.events.length===1&&!conflicts())d.append(btn('Все обозначения…',()=>{if(guard())expressionMenu()}));
+  refresh();
+ }
+ const css=document.createElement('style');css.textContent='.quickExpressionGroupI44{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}.quickExpressionGroupI44>button{min-height:36px}.quickExpressionGroupI44>button[aria-pressed="mixed"]{border-style:dashed}#quickExpressionStatusI44{margin:8px 0}@media(max-width:679px){.quickExpressionGroupI44>button{min-height:44px;min-width:44px}}';document.head.append(css);
+ // Preserve original button ID / tutorial target and use the existing popover dismissal.
+ function init(){
+  const original=$('expressionNote');if(!original||$('quickExpressionI44'))return;
+  const b=btn('• / — / > · p/f',quickMenuI44);b.id='quickExpressionI44';
+  b.title='Быстрые штрихи и p/mp/mf/f для выбранной ноты или фразы (↖)';
+  b.setAttribute('aria-label','Быстрые штрихи и динамика');
+  original.before(b);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+</script>
+<script>
+/* I43 narrow fail-closed MusicXML guard. Source project format unchanged.
+   Append as last script after importer and all wrappers. Direct XML/MXL and
+   local library share importXML; no protected/private scores are bundled. */
+'use strict';
+const importBeforeI43Guard=importXML;
+importXML=function(raw){
+ const doc=new DOMParser().parseFromString(raw,'application/xml');
+ if(doc.querySelector('parsererror')||doc.documentElement?.localName!=='score-partwise')return importBeforeI43Guard(raw);
+ const by=(root,name)=>[...root.getElementsByTagNameNS('*',name)];
+ const kid=(root,name)=>[...root.children].filter(x=>x.localName===name);
+ for(const trans of by(doc,'transpose')){
+  // Nonzero diatonic is meaningful even when chromatic is zero. Doubling
+  // also changes sounding semantics; malformed/unknown transpositions fail closed.
+  const allowed=new Set(['diatonic','chromatic','octave-change','double']);
+  const children=[...trans.children];
+  const chr=kid(trans,'chromatic');
+  const unsafe=chr.length!==1||children.some(x=>!allowed.has(x.localName)||x.localName==='double'||
+   !/^[+-]?\d+(?:\.0+)?$/.test(x.textContent.trim())||!Number.isSafeInteger(Number(x.textContent.trim()))||Number(x.textContent.trim())!==0);
+  if(unsafe)throw Error('MusicXML содержит транспонирующий инструмент. Пока импорт не поддерживается: записанная высота может звучать неверно. Исходный файл сохранён; используйте Sibelius или экспорт в концертной высоте без транспонирования.');
+ }
+ if(by(doc,'cue').length)throw Error('MusicXML содержит вспомогательные ноты (cue). Пока они не поддерживаются и могли бы ошибочно звучать. Исходный файл не изменён; используйте Sibelius или копию без cue-нот.');
+ const spans=[];
+ for(const mark of by(doc,'multiple-rest')){
+  // Accept only documented explicit constituent measures. A count without
+  // those measures, overlapping ranges, or sound inside the range is ambiguous.
+  const text=mark.textContent.trim(),n=Number(text);
+  let measure=mark.closest('measure'),part=measure?.parentElement;
+  const measures=part?.localName==='part'?kid(part,'measure'):[];
+  let at=measures.indexOf(measure);
+  const conflict=spans.some(x=>x.part===part&&x.at<at+n&&x.at+x.n>at);
+  if(!/^\d+$/.test(text)||!Number.isSafeInteger(n)||n<1||at<0||at+n>measures.length||conflict||
+    measures.slice(at,at+n).some(m=>by(m,'note').some(note=>!kid(note,'rest').length)))
+   throw Error('MusicXML содержит неоднозначную многотактовую паузу. Нельзя подтвердить все составляющие такты без потери данных; импорт остановлен. Исходный файл не изменён.');
+  spans.push({part,at,n});
+ }
+ const q=importBeforeI43Guard(raw);
+ if(spans.length){
+  if(spans.some(s=>s.at+s.n>q.bars))throw Error('Не удалось сохранить все такты многотактовой паузы; импорт остановлен. Исходный файл не изменён.');
+  const msg='Многотактовые паузы раскрыты в отдельные исходные такты; компактное обозначение пока не поддерживается.';
+  q.importWarnings=[...new Set([...(q.importWarnings||[]),msg])];
+ }
+ return q;
+};
 
 </script>
 </body></html>
