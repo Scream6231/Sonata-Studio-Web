@@ -13507,7 +13507,7 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
   if(view!=='score'||scoreKeys095.active||!selectMode){range=line=waiting=null}
   const x=range||line;
   badge.hidden=!x&&!waiting;
-  badge.textContent=waiting?'Выбор фразы: нажмите последнюю ноту того же голоса. Esc — отмена.':range?'Выбрана фраза: '+label(range.start)+' → '+label(range.end)+' · S / «Лига фразы»':line?'Лига: '+label(line.start)+' → '+label(line.end)+' · Пробел длиннее · Shift+Пробел короче · X сторона · Shift+X авто · Esc выход':'';
+  badge.textContent=waiting?'Выбор фразы: нажмите последнюю ноту того же голоса. Esc — отмена.':range?'Выбрана фраза: '+label(range.start)+' → '+label(range.end)+' · Shift+←/→ · S / H / R · Esc':line?'Лига: '+label(line.start)+' → '+label(line.end)+' · Пробел длиннее · Shift+Пробел короче · X сторона · Shift+X авто · Esc выход':'';
   selectButton?.setAttribute('aria-pressed',String(!!waiting));
   selectButton?.classList.toggle('active',!!waiting);
   document.querySelectorAll('#score .phraseRangeI40').forEach(n=>n.classList.remove('phraseRangeI40'));
@@ -13525,10 +13525,32 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
  }
  function chooseEnd(a,b){
   if(!same(a,b)||a.tick===b.tick){range=waiting=line=null;paint();return toast('Начало и конец должны быть разными нотами одного стана и голоса.')}
-  const x={project:p,track:a.track,voice:a.voice,start:Math.min(a.tick,b.tick),end:Math.max(a.tick,b.tick)};
+  const x={project:p,track:a.track,voice:a.voice,start:Math.min(a.tick,b.tick),end:Math.max(a.tick,b.tick),anchorTick:a.tick,focusTick:b.tick};
   if(!validRange(x)){range=waiting=line=null;paint();return toast('Однозначно выбрать крайние ноты не удалось.')}
   waiting=line=null;range=x;paint();
  }
+ /* I47: same voice keyboard range; selection-only, no edit/undo transaction. */
+ function keyboardRange(direction){
+  if(line||waiting)return toast('Esc — выйти из редактирования лиги / выбора конца фразы.');
+  const t=tr(),a=anchor(t);
+  if(!a)return toast('Сначала выберите ноту однозначного голоса.');
+  const origin=range&&validRange(range)?range.anchorTick??(a.tick===range.start?range.end:range.start):a.tick;
+  const focus=range&&validRange(range)?range.focusTick??a.tick:a.tick;
+  if(range&&(!same(a,range)||a.tick!==focus)){clear();return toast('Выберите первую ноту снова.')}
+  const notes=t.events.filter(e=>e.p.length&&voiceNumber(e)===a.voice).sort((a,b)=>a.t-b.t);
+  const target=direction>0?notes.find(e=>e.t>focus):[...notes].reverse().find(e=>e.t<focus);
+  if(!target)return toast('Это крайняя нота выбранного голоса.');
+  const lo=Math.min(origin,target.t),hi=Math.max(origin,target.t),tail=notes.find(e=>e.t===hi);
+  if(!validAnchor(t,target.t,a.voice)||!tail)return toast('Следующая нота неоднозначна; выделение сохранено.');
+  const events=t.events.filter(e=>voiceNumber(e)===a.voice&&e.t<hi+tail.d&&e.t+e.d>lo).sort((x,y)=>x.t-y.t);
+  if(events.some((e,i)=>e.t<lo||e.t+e.d>hi+tail.d||(i>0&&e.t<events[i-1].t+events[i-1].d)))
+   return toast('В диапазоне неоднозначные пересечения одного голоса; выделение сохранено.');
+  range=target.t===origin?null:{project:p,track:t.id,voice:a.voice,start:lo,end:hi,anchorTick:origin,focusTick:target.t};
+  // Keep the focus on the moving endpoint, so opposite arrows retract and cross anchor naturally.
+  pick(current,target.t,target.p[0],a.voice);paint();
+  $('score').querySelector('.scoreSelected095,.cursor')?.scrollIntoView({block:'nearest'});
+ }
+
  function editRange(x,previous=null){
   const t=staff(x);
   if(!validRange(x))return toast('Выберите две ноты одного голоса.');
@@ -13604,7 +13626,7 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
    if(view!=='score'||scoreKeys095.active||!selectMode)return;
    const hit=ev.target instanceof Element?ev.target.closest('#score g.event[data-tick]'):null;
    if(!hit)return;
-   const start=waiting||(ev.shiftKey?(range&&validRange(range)?{project:p,track:range.track,voice:range.voice,tick:range.start}:anchor(tr())):null);
+   const start=waiting||(ev.shiftKey?(range&&validRange(range)?{project:p,track:range.track,voice:range.voice,tick:range.anchorTick??range.start}:anchor(tr())):null);
    if(start)pending=start;
   },true);
   score.addEventListener('click',ev=>{
@@ -13616,9 +13638,15 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
    setTimeout(()=>{const end=anchor(tr());if(end)chooseEnd(start,end);else{clear();toast('Выберите конкретную ноту нужного голоса.')}});
   },true);
   window.addEventListener('keydown',ev=>{
-   if(view!=='score'||scoreKeys095.active||!selectMode||ev.ctrlKey||ev.altKey||ev.metaKey||ev.isComposing)return;
+   if(view!=='score'||scoreKeys095.active||!selectMode||ev.altKey||ev.isComposing||ev.defaultPrevented)return;
    const hit=ev.target instanceof Element&&ev.target.closest('input,textarea,select,[contenteditable]');
    if(hit||document.querySelector('dialog[open]')||!document.getElementById('popover')?.hidden)return;
+   if((ev.ctrlKey||ev.metaKey)&&!ev.shiftKey&&['ArrowLeft','ArrowRight'].includes(ev.key)){clear();return}
+   if(ev.ctrlKey||ev.metaKey)return;
+   if(ev.shiftKey&&['ArrowLeft','ArrowRight'].includes(ev.key)&&!live&&!playing){
+    if(!window.getSelection()?.isCollapsed)return;
+    ev.preventDefault();ev.stopImmediatePropagation();keyboardRange(ev.key==='ArrowRight'?1:-1);return;
+   }
    if(ev.key==='Escape'&&(range||line||waiting)){ev.preventDefault();ev.stopImmediatePropagation();clear();return}
    if(ev.key.toLowerCase()==='x'&&lineValid()){ev.preventDefault();ev.stopImmediatePropagation();if(!ev.repeat)flipLine(ev.shiftKey);return}
    if(ev.code==='Space'&&lineValid()){ev.preventDefault();ev.stopImmediatePropagation();if(!ev.repeat)adjust(ev.shiftKey?-1:1);return}
@@ -13649,7 +13677,7 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
   add('p','Связующая лига — продлить один звук. Ноты должны иметь одинаковую высоту, быть в одном голосе и идти подряд без промежутка.');
   add('p','Выберите первую ноту стрелкой ↖ и нажмите «Лига». Длительности объединятся. Если у второй ноты отдельный слог, сначала перенесите его.');
   add('p','Фразировочная лига — объединить фразу из разных нот. Она сохраняет высоты и длительности.');
-  add('p','Быстро: выберите первую ноту стрелкой ↖ и нажмите S либо «⌒ Лига фразы · S». Shift+клик на последней ноте выбирает всю фразу, затем S создаёт одну лигу. Без клавиатуры — «Начало → конец» и последняя нота. После создания Пробел продлевает, Shift+Пробел сокращает, Esc выходит; повторное S тоже продлевает. В режиме записи (↖ выключен) S оставлена клавишей ввода ноты.');
+  add('p','Быстро: выберите первую ноту стрелкой ↖ и нажмите S либо «⌒ Лига фразы · S». Shift+клик на последней ноте выбирает всю фразу, затем S создаёт одну лигу. Можно без мыши: выберите ноту, Shift+←/→ расширяет или сокращает выделение по звучащим нотам этого голоса (паузы внутри сохраняются). Esc снимает выделение. Без клавиатуры — «Начало → конец» и последняя нота. После создания Пробел продлевает, Shift+Пробел сокращает, Esc выходит; повторное S тоже продлевает. В режиме записи (↖ выключен) S оставлена клавишей ввода ноты.');
   add('p','Расширенный способ: выберите первую ноту → «Фраза» → в поле «Обозначение» выберите «Фразировочная лига» → «Начальная нота» и «Конечная нота» → «Добавить диапазон». Ноты выбираются по времени в одном стане и голосе.');
   add('p','Подсказка: «Фраза» также содержит crescendo и diminuendo, поэтому сначала выберите нужное обозначение. Фразировочная лига может охватывать несколько нот.');
   const intro=document.getElementById('sonataTutorialIntro');
@@ -13920,13 +13948,87 @@ document.addEventListener('keydown',e=>{
   if(!compatible(events))return toast('Повтор не проходит проверку голосов.');
   if(edit(()=>{t.events=events;selected=at;cursor=end;scorePitch=m??copy.p[0];scoreVoiceSelected=voiceNumber(copy)})!==false){preview(scorePitch,copy.v);toast('Нота или аккорд повторены в свободном месте.')}
  }
+ /* I48: selected single note vertical mouse drag, geometry in SVG units. */
+ function initDragI48(){
+  const svg=$('score');let drag=null,suppress=false,cleanTimer;
+  const clearGhost=()=>{svg.querySelector('#pitchDragGhostI48')?.remove()};
+  const guard=()=>scope()&&!window.voiceTransferPhraseI42?.()&&!document.querySelector('dialog[open]')&&$('popover').hidden;
+  const local=(x,y)=>{const ctm=svg.getScreenCTM();return ctm?new DOMPoint(x,y).matrixTransform(ctm.inverse()):null};
+  function valid(d){
+   return guard()&&p===d.project&&tr()===d.t&&selected===d.e.t&&scoreVoiceSelected===voiceNumber(d.e)&&scorePitch===d.m&&d.t.events.includes(d.e)&&d.e.p.length===1&&d.e.p[0]===d.m&&JSON.stringify(d.e)===d.original;
+  }
+  function previewPlan(d,steps){
+   if(!steps)return {pitch:d.m,spelling:d.spelling};
+   const di=pitchDiatonic(d.spelling)+steps,step='CDEFGAB'[((di%7)+7)%7],spelling={step,alter:keyAlter(step,keyAtTick(d.e.t).fifths),octave:Math.floor(di/7)-1};
+   const pitch=scoreDiatonic075(spelling.step,spelling.octave)+spelling.alter;
+   const bad=pitch<21||pitch>108||!Number.isInteger(pitch)||d.t.events.some(n=>n!==d.e&&n.t<d.e.t+d.e.d&&n.t+n.d>d.e.t&&n.p.includes(pitch))||
+    !compatible(d.t.events.map(n=>n===d.e?{...d.e,p:[pitch]}:n));
+   return {pitch,spelling,bad};
+  }
+  function show(d,steps,plan){
+   clearGhost();const g=el('g',{id:'pitchDragGhostI48','pointer-events':'none','aria-hidden':'true'}),y=d.headY-5*steps,color=plan.bad?'#d34444':'#157b8d';
+   const label=plan.spelling.step+(plan.spelling.alter?accidentalSymbol(plan.spelling.alter):'')+plan.spelling.octave;
+   g.append(el('ellipse',{cx:d.headX,cy:y,rx:7,ry:4,transform:'rotate(-15 '+d.headX+' '+y+')',fill:color,stroke:'white','stroke-width':.8}),
+    el('text',{x:d.headX+12,y:y-10,fill:color,'font-size':15,'font-weight':700,'stroke':'white','stroke-width':.8,'paint-order':'stroke'},label+(plan.bad?' ×':'')));
+   svg.append(g);
+  }
+  function cancel(d,message){
+   if(!d)return;d.cancelled=true;clearGhost();if(message)toast(message);
+  }
+  function swallow(){
+   suppress=true;clearTimeout(cleanTimer);cleanTimer=setTimeout(()=>{suppress=false},0);
+  }
+  window.addEventListener('pointerdown',ev=>{
+   if(ev.pointerType!=='mouse'||ev.button!==0||ev.shiftKey||ev.altKey||ev.ctrlKey||ev.metaKey||view!=='score'||!(ev.target instanceof Element)||!ev.target.closest('#score'))return;
+   // A mouse drag beginning on the staff in N or on an unselected item is not a click-to-insert.
+   drag={pointer:ev.pointerId,startX:ev.clientX,startY:ev.clientY,passive:true,started:false,cancelled:false};
+   if(!guard())return;
+   const hit=ev.target instanceof Element?ev.target.closest('#score .score-note-hit-i43'):null,g=hit?.closest('g.event');
+   if(!hit||!g||+g.dataset.track!==current||+g.dataset.tick!==selected||+g.dataset.voice!==scoreVoiceSelected||+hit.dataset.pitch!==scorePitch)return;
+   const t=tr(),m=scorePitch,hits=t.events.filter(e=>e.t===selected&&voiceNumber(e)===scoreVoiceSelected&&e.p.includes(m));
+   if(hits.length!==1)return;
+   const e=hits[0],head=g.querySelector('ellipse[data-notehead-pitch-i43="'+m+'"]'),q=local(ev.clientX,ev.clientY);if(!head||!q)return;
+   const ambiguous=t.events.some(n=>n!==e&&voiceNumber(n)===voiceNumber(e)&&n.t<e.t+e.d&&n.t+n.d>e.t);
+   const blocked=e.p.length!==1||ambiguous||(!voiceNumber(e)&&t.events.some(n=>voiceNumber(n)>0))||linkedSpan(t,e.t,e.t+e.d)||e.t+e.d>barEndAt(e.t)||e.tieIn||e.tieOut||graceList827(e).length;
+   drag={pointer:ev.pointerId,startX:ev.clientX,startY:ev.clientY,q,project:p,t,e,m,spelling:pitchSpelling(m,e),original:JSON.stringify(e),headX:+head.getAttribute('cx'),headY:+head.getAttribute('cy'),blocked,started:false,cancelled:false,steps:0};
+  },true);
+  window.addEventListener('pointermove',ev=>{
+   const d=drag;if(!d||d.pointer!==ev.pointerId||d.cancelled)return;
+   const dx=ev.clientX-d.startX,dy=ev.clientY-d.startY;
+   if(!d.started&&Math.hypot(dx,dy)<Math.max(2,Math.min(3.5,Math.abs(svg.getScreenCTM()?.d||1)*3.5)))return;
+   d.started=true;ev.preventDefault();
+   if(d.passive){d.cancelled=true;return}
+   if(d.blocked)return cancel(d,'Перетаскивание недоступно для аккорда, связанной или неоднозначной ноты.');
+   if(!valid(d)||Math.abs(dx)>24&&Math.abs(dx)>Math.abs(dy))return cancel(d,'Перетаскивание отменено.');
+   const q=local(ev.clientX,ev.clientY);if(!q)return cancel(d);
+   const steps=Math.round((d.q.y-q.y)/5);
+   if(Math.abs(steps)>7)return cancel(d,'Перетащите в пределах одной октавы.');
+   d.steps=steps;d.plan=previewPlan(d,steps);show(d,steps,d.plan);
+  },{capture:true,passive:false});
+  window.addEventListener('pointerup',ev=>{
+   const d=drag;if(!d||d.pointer!==ev.pointerId)return;drag=null;clearGhost();
+   if(!d.started&&!d.cancelled)return;
+   ev.preventDefault();ev.stopImmediatePropagation();swallow();
+   if(d.cancelled||!valid(d)||!document.elementFromPoint(ev.clientX,ev.clientY)?.closest('#score')||!d.steps)return;
+   // Validate against final pointer position, not a stale preview.
+   const q=local(ev.clientX,ev.clientY);if(!q)return;
+   const steps=Math.round((d.q.y-q.y)/5);if(steps!==d.steps||Math.abs(steps)>7)return;
+   const plan=previewPlan(d,steps);if(plan.bad)return toast('Эта высота занята или недоступна. Нота не изменена.');
+   changePitch({t:d.t,e:d.e,m:d.m},plan.spelling);
+  },true);
+  window.addEventListener('click',ev=>{if(suppress){suppress=false;ev.preventDefault();ev.stopImmediatePropagation()}},true);
+  window.addEventListener('pointercancel',ev=>{if(drag?.pointer===ev.pointerId){drag=null;clearGhost()}},true);
+  window.addEventListener('blur',()=>{if(drag){drag=null;clearGhost()}});
+  window.addEventListener('keydown',ev=>{if(drag&&ev.key==='Escape'){ev.preventDefault();ev.stopImmediatePropagation();cancel(drag,'Перетаскивание отменено.')}},true);
+ }
+
  function init(){
-  const select=document.getElementById('selectMode');if(!select)return;
+  const select=document.getElementById('selectMode');if(!select)return;initDragI48();
   select.title='Выбор ↖: A–G меняют высоту выбранной ноты; ↑↓ диатонически, Ctrl+↑↓ октава; R повтор в свободном месте.';
   const help=document.getElementById('helpView');if(help){
    const section=document.createElement('section');section.id='selectionKeysHelpI41';section.style.cssText='padding:14px;margin:12px 0;border:1px solid #8cc24a;border-radius:12px;background:#a2e66b12';
    const h=document.createElement('h2');h.textContent='Выбор и набор — разные режимы';section.append(h);
-   for(const txt of ['↖ / Esc — режим выбора. Щёлкните ноту, затем A–G для смены высоты без вставки новой. ↑↓ — шаг по тональности, Ctrl+↑↓ — октава. NumPad 7/8/9 меняют знак выбранной ноты.','R повторяет выбранную ноту, аккорд или выделенную Shift+клик фразу в следующем свободном месте, с новыми идентификаторами. Занятое место или связанная копия не перезаписываются.','N — последовательный буквенный набор. «Игра» — свободная игра на хроматической PC-клавиатуре. S в режиме выбора — фразировочная лига.']){
+   for(const txt of ['↖ / Esc — режим выбора. Щёлкните ноту, затем A–G для смены высоты без вставки новой. ↑↓ — шаг по тональности, Ctrl+↑↓ — октава. NumPad 7/8/9 меняют знак выбранной ноты. Уже выделенную одиночную ноту можно перетащить мышью вверх или вниз по нотному стану (не меняет время). Esc отменяет перетаскивание.','R повторяет выбранную ноту, аккорд или выделенную Shift+клик фразу в следующем свободном месте, с новыми идентификаторами. Занятое место или связанная копия не перезаписываются.','N — последовательный буквенный набор. «Игра» — свободная игра на хроматической PC-клавиатуре. S в режиме выбора — фразировочная лига.']){
     const p=document.createElement('p');p.textContent=txt;section.append(p)
    }
    (document.getElementById('sonataSlurHelp')||document.getElementById('sonataTutorialIntro')||help.firstElementChild)?.after(section);
@@ -14546,6 +14648,279 @@ importXML=function(raw){
    else if(e.code==='KeyC'&&selected!==null){e.preventDefault();e.stopImmediatePropagation();copy()}
    else if(e.code==='KeyV'&&clip){e.preventDefault();e.stopImmediatePropagation();paste()}
   },true);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+</script>
+<style>
+/* Sonata I49 · stable Score controls and anchored command panels. */
+@media screen {
+ #scoreView.scoreUXI49{
+  --ux-bg:#171d24;--ux-card:#252d37;--ux-control:#303a46;--ux-border:#4c5868;
+  --ux-hover:#3c4a59;--ux-text:#edf3fa;--ux-muted:#b1bfce;--ux-accent:#b9f568;
+  --ux-active:#3b5336;--ux-active-text:#d4ffac;--ux-canvas:#131920;--ux-focus:#b9f568;
+  --ux-shadow:0 12px 30px #0006;--ux-paper-shadow:0 9px 24px #0005;
+  background:var(--ux-bg);color:var(--ux-text);gap:5px;padding:7px 9px;
+  min-width:0;box-sizing:border-box;
+ }
+ body.light #scoreView.scoreUXI49{
+  --ux-bg:#e9eef4;--ux-card:#f8fafc;--ux-control:#fff;--ux-border:#b7c4d2;
+  --ux-hover:#e3edf6;--ux-text:#243347;--ux-muted:#52657a;--ux-accent:#286e42;
+  --ux-active:#dcefdc;--ux-active-text:#215a2e;--ux-canvas:#d1dce8;--ux-focus:#287245;
+  --ux-shadow:0 10px 24px #2b405b2c;--ux-paper-shadow:0 7px 21px #3f54762e;
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.scoreTabsI49,.statusbar,.keyboard-panel,.scoreTools095,.scoreInputRecord098,.scorePad095){
+  background:var(--ux-card);border:1px solid var(--ux-border);border-radius:8px;
+  box-shadow:0 1px 2px #0000000c;color:var(--ux-text);box-sizing:border-box;
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar){
+  display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px;padding:5px 8px;overflow:visible;
+  min-width:0;max-width:100%;flex-shrink:0;
+ }
+ #scoreView.scoreUXI49 .scoreRibbonGroup39{
+  position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:4px;
+  padding:15px 7px 0 0;border-inline-end:1px solid var(--ux-border);min-width:0;max-width:100%;flex:0 1 auto;
+ }
+ #scoreView.scoreUXI49 .scoreRibbonGroup39:last-child{padding-inline-end:0;border-inline-end:0}
+ #scoreView.scoreUXI49 .scoreRibbonGroup39::before{
+  content:attr(aria-label);position:absolute;top:0;left:1px;font-size:9px;font-weight:650;
+  letter-spacing:.045em;text-transform:uppercase;line-height:12px;color:var(--ux-muted);pointer-events:none;
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.scoreTabsI49,.statusbar,.key-controls,.scoreTools095,.scoreRibbonAdvancedBody39) :is(button,select,summary,input[type=number]){
+  box-sizing:border-box;min-height:31px;min-width:31px;padding:5px 9px;
+  border:1px solid var(--ux-border);border-radius:6px;color:var(--ux-text);
+  background:var(--ux-control);font-size:12px;font-weight:550;line-height:1.15;
+  box-shadow:none;white-space:nowrap;transition:background .12s,border-color .12s,color .12s;
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.scoreTabsI49,.statusbar,.key-controls,.scoreTools095,.scoreRibbonAdvancedBody39) :is(button,select,summary):hover:not(:disabled){
+  background:var(--ux-hover);border-color:var(--ux-muted);color:var(--ux-text);
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.scoreTabsI49,.statusbar,.key-controls,.scoreTools095,.scoreRibbonAdvancedBody39) :is(button,select,summary,input):focus-visible{
+  outline:2px solid var(--ux-focus);outline-offset:2px;
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.key-controls,.scoreTools095,.scoreRibbonAdvancedBody39) button.active,
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39[open]>summary{
+  background:var(--ux-active);border-color:var(--ux-accent);color:var(--ux-active-text);font-weight:680;
+ }
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.key-controls,.scoreTools095) button:disabled{
+  opacity:.46;cursor:default;
+ }
+ #scoreView.scoreUXI49 #play{background:var(--ux-accent);border-color:var(--ux-accent);color:#152216;font-weight:800}
+ body.light #scoreView.scoreUXI49 #play{color:#fff}
+ #scoreView.scoreUXI49 #addBar{background:var(--ux-active);border-color:var(--ux-accent);color:var(--ux-active-text);font-weight:750}
+ #scoreView.scoreUXI49 #durations button{width:32px;min-width:32px;height:31px;padding:2px}
+ #scoreView.scoreUXI49 #durations button.active{background:var(--ux-active);border-color:var(--ux-accent);color:var(--ux-active-text)}
+ #scoreView.scoreUXI49 #durations svg{width:20px;height:25px}
+ #scoreView.scoreUXI49 .transport #clock{color:var(--ux-muted);font-variant-numeric:tabular-nums;min-width:30px}
+ #scoreView.scoreUXI49 #tempo{width:57px;padding:4px 5px}
+ #scoreView.scoreUXI49 .scoreTabsI49{
+  display:flex;align-items:center;gap:5px;flex-shrink:0;min-width:0;max-width:100%;
+  padding:4px 7px;isolation:auto;overflow:visible;
+ }
+ #scoreView.scoreUXI49 .scoreTabsHeadingI49{color:var(--ux-muted);font-size:10px;font-weight:650;letter-spacing:.065em;text-transform:uppercase;padding:0 4px;white-space:nowrap}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39,
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39[open]{
+  display:block;position:static;flex:0 0 auto;min-width:0;max-width:100%;margin:0;
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-height:32px;padding:4px 12px;cursor:pointer;list-style:none;border-color:transparent;
+  background:transparent;font-size:12px;white-space:nowrap;
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary:hover{border-color:var(--ux-border)}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary::-webkit-details-marker{display:none}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary::after{content:'▾';font-size:9px;color:var(--ux-muted)}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39[open]>summary::after{content:'▴';color:var(--ux-active-text)}
+ #scoreView.scoreUXI49 .scoreTabIconI49{width:15px;height:15px;flex:0 0 15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39{
+  position:fixed;z-index:4000;display:grid;grid-template-columns:1fr;align-content:start;
+  width:var(--ux-panel-w,400px);max-width:calc(100vw - 16px);min-width:0;
+  top:var(--ux-panel-y,0px);left:var(--ux-panel-x,0px);max-height:var(--ux-panel-h,calc(100vh - 60px));
+  overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:10px;gap:8px;
+  background:var(--ux-card);color:var(--ux-text);border:1px solid var(--ux-border);border-radius:10px;
+  box-shadow:var(--ux-shadow);
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39:not([open]) .scoreRibbonAdvancedBody39{display:none}
+ #scoreView.scoreUXI49 .scorePanelHeaderI49{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 2px 6px;border-bottom:1px solid var(--ux-border);font-size:13px;font-weight:700}
+ #scoreView.scoreUXI49 .scorePanelHeaderI49 button{min-height:28px;min-width:28px;padding:2px 6px;font-size:17px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39 .scoreRibbonGroup39{
+  border:none;padding:17px 0 3px;gap:6px;max-width:100%;justify-content:flex-start;
+ }
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39 .scoreRibbonGroup39::before{font-size:10px;line-height:13px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39 :is(button,select):not([hidden]){display:inline-flex;align-items:center;min-height:35px;max-width:100%}
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39 :is(button,select){white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.25}
+ #scoreView.scoreUXI49 .work{min-height:0;overflow:hidden;border:1px solid var(--ux-border);border-radius:9px;background:var(--ux-canvas)}
+ #scoreView.scoreUXI49 .canvas{padding:10px;background:var(--ux-canvas);scrollbar-color:var(--ux-border) transparent;min-width:0}
+ #scoreView.scoreUXI49 .paper{background:#fff;box-shadow:var(--ux-paper-shadow);border-radius:3px;color:#1c2330}
+ #scoreView.scoreUXI49 .scoreheading button{background:transparent;color:#202936;border:0;box-shadow:none}
+ #scoreView.scoreUXI49 .statusbar{padding:4px 7px;gap:5px}
+ #scoreView.scoreUXI49 .statusbar button{min-width:27px;min-height:28px;padding:3px 7px}
+ #scoreView.scoreUXI49 .statusbar span{color:var(--ux-muted)}
+ #scoreView.scoreUXI49 .keyboard-panel{padding:4px 6px;gap:6px}
+ #scoreView.scoreUXI49 .key-controls{gap:4px}
+ #scoreView.scoreUXI49 .key-controls button{font-size:11px;min-height:27px;padding:4px 6px}
+ #scoreView.scoreUXI49 #scorePager095{padding:4px 6px}
+ #scoreView.scoreUXI49 [hidden]{display:none!important}
+ .app:has(#scoreView.scoreUXI49:not([hidden]))>header{border-bottom-color:#536177}
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header{background:#f8fafc;border-bottom:1px solid #b7c4d2}
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header :is(#theme,#settings,#appMenu099>summary){background:#fff;border:1px solid #b7c4d2;color:#25364b}
+}
+@media screen and (max-width:679px){
+ #scoreView.scoreUXI49{padding:4px;gap:4px}
+ #scoreView.scoreUXI49 :is(.transport,.editbar){padding:4px;gap:4px;align-items:flex-end}
+ #scoreView.scoreUXI49 .scoreRibbonGroup39{gap:3px;padding:12px 3px 0 0}
+ #scoreView.scoreUXI49 .scoreRibbonGroup39::before{font-size:8px;line-height:10px}
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.statusbar,.scoreTabsI49) :is(button,select,summary,input[type=number]){
+  min-height:36px;min-width:34px;padding:4px 7px;font-size:11px
+ }
+ #scoreView.scoreUXI49 #durations button{width:35px;min-width:35px;height:36px}
+ #scoreView.scoreUXI49 .transport .cluster .round{width:36px;min-width:36px;height:36px}
+ #scoreView.scoreUXI49 .transport #clock{display:none}
+ #scoreView.scoreUXI49 #tempo{width:48px}
+ #scoreView.scoreUXI49 .scoreTabsI49{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:3px}
+ #scoreView.scoreUXI49 .scoreTabsHeadingI49{display:none}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary{justify-content:center;gap:3px;padding:4px 3px;font-size:11px;min-width:0;min-height:36px}
+ #scoreView.scoreUXI49 .scoreTabIconI49{width:12px;height:12px;flex-basis:12px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary::after{font-size:8px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39{padding:9px;gap:7px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvancedBody39 :is(button,select):not([hidden]){min-height:42px}
+ #scoreView.scoreUXI49 .canvas{padding:6px}
+ #scoreView.scoreUXI49 .statusbar{padding:3px 4px;gap:3px}
+ #scoreView.scoreUXI49 .statusbar button{min-height:32px;min-width:30px}
+ #scoreView.scoreUXI49 #position{display:inline;font-size:10px}
+}
+@media screen and (max-width:679px) and (pointer:coarse){
+ #scoreView.scoreUXI49 :is(.transport,.editbar,.scoreTabsI49) :is(button,select,summary,input[type=number]){min-height:44px}
+ #scoreView.scoreUXI49 #durations button{height:44px;min-width:40px;width:40px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){#scoreView.scoreUXI49 *{transition:none!important}}
+@media screen{
+ #scoreView.scoreUXI49 .scoreTabsI49 .scoreRibbonAdvanced39{width:128px}
+ #scoreView.scoreUXI49 .scoreTabsI49 .scoreRibbonAdvanced39>summary{width:100%;box-sizing:border-box}
+}
+@media screen and (max-width:679px){
+ #scoreView.scoreUXI49 .scoreTabsI49 .scoreRibbonAdvanced39{width:100%}
+}
+/* Tabs stay in their own fixed-size strip, but share the top row on wide
+   workstations. This recovers score space without any open-state reflow. */
+@media screen{
+ #scoreView.scoreUXI49 .transport>.scoreTabsI49{
+  position:relative;align-self:flex-end;background:transparent;border:0;border-radius:0;
+  box-shadow:none;padding:15px 0 0;gap:4px;flex:0 0 auto;
+ }
+ #scoreView.scoreUXI49 .transport>.scoreTabsI49 .scoreTabsHeadingI49{position:absolute;top:0;left:1px;padding:0;font-size:9px;line-height:12px}
+ #scoreView.scoreUXI49 .scoreTabsI49 .scoreRibbonAdvanced39{width:125px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39[open]>summary:hover{
+  background:var(--ux-active);border-color:var(--ux-accent);color:var(--ux-active-text)
+ }
+ .app:has(#scoreView.scoreUXI49:not([hidden]))>header :is(#theme,#settings,#appMenu099>summary){background:#2b3541;border:1px solid #536177;color:#edf3fa}
+ body.light .app:has(#scoreView.scoreUXI49:not([hidden]))>header :is(#theme,#settings,#appMenu099>summary){background:#fff;border:1px solid #b7c4d2;color:#25364b}
+}
+@media screen and (max-width:679px){
+ #scoreView.scoreUXI49 .transport>.scoreTabsI49{
+  width:100%;padding:4px 0 0;border-top:1px solid var(--ux-border);gap:2px
+ }
+ #scoreView.scoreUXI49 .scoreTabsI49 .scoreRibbonAdvanced39{width:100%}
+}
+@media screen and (min-width:680px){
+ #scoreView.scoreUXI49 .scoreTabsI49 .scoreRibbonAdvanced39{width:120px}
+ #scoreView.scoreUXI49 .scoreRibbonAdvanced39>summary{padding-inline:7px;gap:4px}
+}
+@media screen{
+ #scoreView.scoreUXI49 .score-rec098{
+  background:var(--ux-card);border:1px solid var(--ux-border);border-radius:8px;
+  padding:4px 7px;gap:5px;color:var(--ux-text);
+ }
+ #scoreView.scoreUXI49 .score-rec098 :is(button,select){
+  border:1px solid var(--ux-border);background:var(--ux-control);color:var(--ux-text);
+  border-radius:6px;min-height:28px;padding:4px 8px;font-size:11px;line-height:1.15
+ }
+ #scoreView.scoreUXI49 .score-rec098 :is(button,select):hover{background:var(--ux-hover)}
+ #scoreView.scoreUXI49 .score-rec098 :is(button,select,input):focus-visible{outline:2px solid var(--ux-focus);outline-offset:2px}
+ #scoreView.scoreUXI49 #scoreRecord098.active{color:#ffd4cf;border-color:#a74b43;background:#632e2a}
+ #scoreView.scoreUXI49 .score-rec098 label{color:var(--ux-muted);font-size:11px}
+ #scoreView.scoreUXI49 #scoreRecClick098{accent-color:var(--ux-accent)}
+}
+@media screen and (max-width:679px){
+ #scoreView.scoreUXI49 .score-rec098{padding:3px 4px;gap:4px}
+ #scoreView.scoreUXI49 .score-rec098 :is(button,select){min-height:34px;padding:4px 6px}
+}
+
+</style><script>
+/* Layout-only I49. Preserve existing button nodes/handlers and score logic. */
+(()=>{
+ const I49=()=>document.getElementById('scoreView');
+ const icons={
+  score:'M3 3h12v14H3z M6 7h6 M6 10h6 M6 13h4',
+  notes:'M6 3v11 M6 5l8-2v9 M6 14c-3 3-6 0-3-2h3 M14 12c-3 3-6 0-3-2h3',
+  expression:'M2 12c5-7 11-7 16 0 M3 15h12 M6 17h8',
+  sound:'M3 8h4l5-4v12l-5-4H3z M15 7c2 2 2 4 0 6 M17 4c4 4 4 8 0 12'
+ };
+ function makeIcon(name){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');svg.setAttribute('viewBox','0 0 20 20');svg.setAttribute('class','scoreTabIconI49');svg.setAttribute('aria-hidden','true');path.setAttribute('d',icons[name]);svg.append(path);return svg}
+ function init(){
+  const v=I49();if(!v||v.classList.contains('scoreUXI49')||!v.classList.contains('scoreRibbon39'))return;
+  const t=v.querySelector('.transport'),e=v.querySelector('.editbar');if(!t||!e)return;
+  const details=[...v.querySelectorAll('.scoreRibbonAdvanced39')];if(details.length!==3)return;
+  const [score,sound,notes]=details;
+  // Stable separate command strip; original commands move as actual DOM nodes,
+  // not copies. The existing controls retain handlers/references and IDs.
+  const strip=document.createElement('div');strip.className='scoreTabsI49';strip.setAttribute('role','group');strip.setAttribute('aria-label','Разделы инструментов');
+  const label=document.createElement('span');label.className='scoreTabsHeadingI49';label.textContent='Разделы';strip.append(label);
+  const expr=document.createElement('details'),sum=document.createElement('summary'),body=document.createElement('div');expr.className='scoreRibbonAdvanced39';body.className='scoreRibbonAdvancedBody39';expr.append(sum,body);
+  for(const name of ['Лиги','Текст']){
+   const group=[...e.querySelectorAll('.scoreRibbonGroup39')].find(x=>x.getAttribute('aria-label')===name);
+   if(group)body.append(group);
+  }
+  strip.append(score,notes,expr,sound);t.append(strip);
+  const meta=[[score,'score','Партитура','Партитура · карты, инструменты, партии и печать'],
+    [notes,'notes','Ноты','Нотный ввод · ритм, голос и украшения'],
+    [expr,'expression','Лиги и текст','Связующие и фразировочные лиги, текст и обозначения'],
+    [sound,'sound','Звук','Звук, голоса и связь с DAW']];
+  const all=meta.map(x=>x[0]);let active=null;
+  function close(d,focus=false){if(!d)return;d.open=false;d.querySelector('summary').setAttribute('aria-expanded','false');if(active===d)active=null;if(focus)d.querySelector('summary').focus()}
+  function closeAll(except=null){for(const d of all)if(d!==except&&d.open)close(d)}
+  function position(d){
+   if(!d?.open)return;
+   const s=d.querySelector('summary').getBoundingClientRect(),b=d.querySelector('.scoreRibbonAdvancedBody39');
+   const width=Math.min(innerWidth-16,innerWidth<680?innerWidth-16:440),pad=8;
+   const top=Math.max(pad,s.bottom+6),x=Math.max(pad,Math.min(s.left,innerWidth-width-pad));
+   const avail=Math.max(80,innerHeight-top-pad);
+   b.style.setProperty('--ux-panel-w',width+'px');b.style.setProperty('--ux-panel-x',x+'px');
+   b.style.setProperty('--ux-panel-y',top+'px');b.style.setProperty('--ux-panel-h',avail+'px');
+  }
+  for(const [d,icon,short,long] of meta){
+   const s=d.querySelector('summary'),b=d.querySelector('.scoreRibbonAdvancedBody39');
+   const text=document.createElement('span');text.textContent=short;s.replaceChildren(makeIcon(icon),text);
+   s.title=long;s.setAttribute('aria-label',long);s.setAttribute('aria-expanded','false');
+   const header=document.createElement('div');header.className='scorePanelHeaderI49';
+   const title=document.createElement('span');title.textContent=short;
+   const x=document.createElement('button');x.type='button';x.textContent='×';x.title='Закрыть раздел (Esc)';x.setAttribute('aria-label','Закрыть раздел '+short);
+   x.addEventListener('click',()=>close(d,true));header.append(title,x);b.prepend(header);
+   b.setAttribute('role','region');b.setAttribute('aria-label',long);
+   s.addEventListener('click',ev=>{
+    ev.preventDefault();if(d.open){close(d);return}closeAll(d);d.open=true;active=d;s.setAttribute('aria-expanded','true');position(d)
+   });
+   d.addEventListener('toggle',()=>{s.setAttribute('aria-expanded',String(d.open));if(d.open){closeAll(d);active=d;position(d)}else if(active===d)active=null});
+   // Keep panel available for related toggles/selects; close when an actual
+   // command opens a dialog or a separate global popover.
+   b.addEventListener('click',ev=>{if(ev.target.closest('button')&&ev.target!==x)queueMicrotask(()=>{
+    if(document.querySelector('dialog[open]')||!document.getElementById('popover')?.hidden)close(d);
+   })});
+  }
+  // Existing keyboard commands remain untouched except Esc while a panel is
+  // open, where closing this transient panel is the expected action.
+  window.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&active?.open&&!document.querySelector('dialog[open]')){ev.preventDefault();ev.stopImmediatePropagation();close(active,true)}},true);
+  document.addEventListener('pointerdown',ev=>{if(active?.open&&!active.contains(ev.target)&&!strip.contains(ev.target))close(active)},true);
+  window.addEventListener('resize',()=>{if(active?.open)position(active)});
+  // Close on view change, without touching note, playback or project state.
+  new MutationObserver(()=>{if(v.hidden)closeAll()}).observe(v,{attributes:true,attributeFilter:['hidden']});
+  // Smaller screens begin with the optional piano tucked away; existing
+  // toggle restores it immediately. This is view-only and applied once.
+  const kb=document.getElementById('keyboardPanel');if(innerWidth<680&&kb)kb.hidden=true;
+  v.classList.add('scoreUXI49');
+  document.title='Sonata Studio · Score';
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
