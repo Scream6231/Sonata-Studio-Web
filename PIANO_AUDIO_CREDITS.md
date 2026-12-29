@@ -1,0 +1,6 @@
+# Acoustic sample credits · Sonata score piano bank
+**Salamander Grand Piano V3** by Alexander Holm, licensed under [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/). [Original recording collection](https://archive.org/details/SalamanderGrandPianoV3), [FLAC conversion and SFZ remap by kinwie](https://github.com/sfzinstruments/SalamanderGrandPiano). Used by «Концертный рояль» and «Мягкий рояль». The latter changes the tone and touch response of the same sampled instrument, not a second recording.
+ 
+**Upright Piano, Yamaha** from [Versilian Community Sample Library](https://github.com/sgossner/VCSL), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Used by «Камерное пианино». This is the cleaned, recut and remastered VCSL version of Upright No. 1. Source file names use a different octave numbering convention from MIDI scientific pitch notation; roots are mapped by sounding pitch.
+
+Sonata adapts both collections: a subset of root notes and two recorded touch layers, attack trimming, short decays with end fades, level matching, resampling, and Opus compression. Credits and license apply to the bundled samples separately from the Sonata code. No sensor, download, account, plug-in or online audio stream is required at runtime.
