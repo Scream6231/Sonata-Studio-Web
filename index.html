@@ -13483,6 +13483,9 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
  function matching(t,x){return cleanRanges(t).filter(r=>r.kind==='slur'&&r.start===x.start&&r.end===x.end&&r.voice===x.voice)}
  function lineValid(){const t=staff(line);return !!(t&&validRange(line)&&matching(t,line).length===1)}
  function clear(){range=line=waiting=null;paint()}
+ // A read-only adapter for the score voice command; active editing of a line is NOT a note selection.
+ window.voiceTransferPhraseI42=()=>waiting||line?{blocked:true}:range&&validRange(range)?{track:range.track,voice:range.voice,start:range.start,end:range.end}:null;
+ window.clearVoiceTransferPhraseI42=clear;
  function paint(){
   if(!badge)return;
   if(range&&!validRange(range))range=null;
@@ -13877,14 +13880,97 @@ document.addEventListener('keydown',e=>{
 </script>
 
 <script>
-// Score-only keyboard aliases; Alt+1–4 sets the existing input selector, never reassigns notes.
+// Exact score voice transfer. Use the same event compatibility validators as the score/DAW editor.
+function selectedVoicePlanI42(track,target,phrase=null){
+ const reject=error=>({error});
+ if(!track||!Number.isInteger(target)||target<1||target>4)return reject('Выберите голос 1–4.');
+ if(phrase?.blocked)return reject('Завершите или отмените выбор фразы / лиги.');
+ let selectedEvents=[],source,start,end;
+ if(phrase){
+  if(phrase.track!==track.id||!Number.isInteger(phrase.start)||!Number.isInteger(phrase.end))return reject('Заново выберите фразу.');
+  source=phrase.voice;
+  selectedEvents=track.events.filter(e=>voiceNumber(e)===source&&e.t>=phrase.start&&e.t<=phrase.end);
+  start=phrase.start;end=phrase.end;
+ }else{
+  if(!Number.isInteger(selected))return reject('Выберите ноту или паузу в режиме ↖.');
+  let hits=track.events.filter(e=>e.t===selected&&voiceNumber(e)===scoreVoiceSelected);
+  if(scorePitch!==null)hits=hits.filter(e=>e.p.includes(scorePitch));else hits=hits.filter(e=>!e.p.length);
+  if(hits.length!==1)return reject('Выберите одну ноту определённого голоса.');
+  selectedEvents=hits;source=voiceNumber(hits[0]);start=end=hits[0].t;
+ }
+ if(source===target)return reject('Выбранные события уже в голосе '+target+'.');
+ if(!selectedEvents.length)return reject('Выбранные события не найдены.');
+ if(source===0&&track.events.some(e=>voiceNumber(e)!==0))return reject('Автоматический голос неоднозначен: уточните голос через редактор.');
+ const moving=new Set(selectedEvents),ticks=new Set();
+ for(const e of selectedEvents){
+  if(e.p.length>1||ticks.has(e.t)||track.events.some(n=>n!==e&&n.t===e.t&&voiceNumber(n)===source))
+   return reject('Выбран аккорд или несколько событий на одной доле. Перенос части аккорда не выполняется.');
+  if(e.tieIn||e.tieOut)return reject('Сначала объедините или выберите целую связующую лигу.');
+  if(rhythmicInfo(e.d)?.actual)return reject('Перенос части ритмической группы пока недоступен.');
+  ticks.add(e.t);
+  if(track.events.some(n=>!moving.has(n)&&overlaps(n,e)&&(voiceNumber(n)===target||voiceNumber(n)===0)))
+   return reject('Голос назначения занят или автоматический голос неоднозначен. Ничего не изменено.');
+  if((p.clipGroups||[]).some(g=>g.track===track.id&&linkInfo(p,g)&&e.t<barStart(g.start+g.length)&&barStart(g.start)<e.t+e.d)||
+   (p.midiClips||[]).some(c=>c.track===track.id&&!c.dawOnly076&&Number.isFinite(c.start)&&Number.isFinite(c.length)&&e.t<c.start+c.length&&c.start<e.t+e.d))
+   return reject('Сначала сделайте связанный клип независимым.');
+ }
+ const finish=Math.max(...selectedEvents.map(e=>e.t+e.d)),overSpan=r=>r.end>=start&&r.start<finish;
+ if((track.freeLyrics097||[]).some(l=>l.t>=start&&l.t<finish&&[source,target].includes(l.voice)))return reject('В диапазоне есть отдельный текст: сначала уточните его голос.');
+ const slurs=[];
+ for(const r of track.ranges||[]){
+  if(r.kind!=='slur'||!overSpan(r))continue;
+  const v=voiceNumber(r);
+  if(v===target)return reject('В голосе назначения есть фразировочная лига в этом интервале.');
+  if(v===0&&source!==0)return reject('Автоматическая фразировочная лига неоднозначна.');
+  if(v!==source)continue;
+  if(r.start<start||r.end>end||!phrase)return reject('Фразировочная лига пересекает границу. Выберите обе крайние ноты вместе.');
+  if(!selectedEvents.some(e=>e.t===r.start&&e.p.length)||!selectedEvents.some(e=>e.t===r.end&&e.p.length))
+   return reject('Не найдены обе крайние ноты фразировочной лиги.');
+  slurs.push(r);
+ }
+ // Also reject unsafe source-duration crossing into the chosen phrase.
+ if(track.events.some(e=>!moving.has(e)&&voiceNumber(e)===source&&e.t<start&&e.t+e.d>start))
+  return reject('Длительность пересекает начало выбранной фразы.');
+ const draft=track.events.map(e=>moving.has(e)?{...e,voice:target}:e);
+ if(!compatible(draft))return reject('Перенос не проходит проверку голосов или совпадающих высот.');
+ return {selectedEvents,slurs,source,target,start,end};
+}
+function moveSelectedVoiceI42(target){
+ if(view!=='score'||scoreKeys095.active||!selectMode||live||playing)return false;
+ const t=tr(),phrase=window.voiceTransferPhraseI42?.(),plan=selectedVoicePlanI42(t,target,phrase);
+ if(plan.error){toast(plan.error);return false}
+ const chosen=plan.selectedEvents.find(e=>e.t===selected&&scorePitch!==null&&e.p.includes(scorePitch))||plan.selectedEvents[0];
+ if(edit(()=>{
+  for(const e of plan.selectedEvents)e.voice=target;
+  for(const r of plan.slurs)r.voice=target;
+  selected=chosen.t;cursor=chosen.t;scorePitch=chosen.p[0]??null;scoreVoiceSelected=target;
+ })===false)return false;
+ window.clearVoiceTransferPhraseI42?.();
+ toast('Перенесено в голос '+target+': '+plan.selectedEvents.length+' событий'+(plan.slurs.length?', лиг '+plan.slurs.length:'')+'.');
+ return true;
+}
+
+// Score-only voice and lyric keyboard aliases.
 (()=>{
  'use strict';
  function init(){
   const v=$('voiceInput'), l=$('scoreLyrics097');
-  if(v){v.title='Голос ввода · Alt+1–4. Не переносит выбранную ноту. Для переноса используйте «Перенос и обмен голосов».';
+  if(v){v.title='Голос ввода. Alt+1–4 в N выбирает ввод; в режиме ↖ переносит выбранную ноту/фразу в свободный голос.';
    v.setAttribute('aria-label','Голос ввода (Alt+1–4)');}
   if(l)l.title='Набор слов: Ctrl+L — строка 1, Ctrl+Alt+L — строка 2';
+  const selection=$('selectMode');
+  if(selection)selection.title+=' Alt+1–4: перенос выбранной ноты/фразы в свободный голос.';
+  if(v&&!$('voiceMoveI42')){
+   const move=btn('Перенос голоса ↦',()=>{
+    if(view!=='score'||!selectMode||scoreKeys095.active||live)return toast('Выберите ноту или фразу в режиме ↖.');
+    const form=node('div',null,'formstack');
+    form.append(node('p','Переносится выбранная одиночная нота/пауза или выделенная фраза. Занятый голос, аккорды и частичные лиги защищены.','panel-note'));
+    for(let n=1;n<=4;n++)form.append(btn('Голос '+n,()=>{if(moveSelectedVoiceI42(n))$('modal').close();}));
+    modal('Перенос выбранных нот',form);
+   });
+   move.id='voiceMoveI42';move.title='Перенести выбранную ноту или фразу · Alt+1–4 в режиме ↖';v.after(move);
+  }
+
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
  window.addEventListener('keydown',e=>{
@@ -13894,7 +13980,7 @@ document.addEventListener('keydown',e=>{
   const ctrl=e.ctrlKey||e.metaKey;
   let fn;
   if(!ctrl&&e.altKey&&!e.shiftKey&&/^Digit[1-4]$/.test(e.code)){
-   fn=()=>{const v=$('voiceInput');v.value=e.code.slice(-1);v.dispatchEvent(new Event('change',{bubbles:true}));};
+   fn=()=>{const n=Number(e.code.slice(-1));if(!scoreKeys095.active&&selectMode&&!live){moveSelectedVoiceI42(n);return;}const v=$('voiceInput');v.value=String(n);v.dispatchEvent(new Event('change',{bubbles:true}));};
   }else if(ctrl&&!e.shiftKey&&e.code==='KeyL')fn=()=>lyricsDialog097(e.altKey?2:1);
   if(fn){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)fn();}
  },true);
@@ -14022,6 +14108,70 @@ function initI41(){
  };
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initI41,{once:true});else initI41();
+})();
+
+</script>
+<script>
+/* I42 Score dialog aliases; no project edits unless explicitly applied. */
+(()=>{
+ 'use strict';
+ function scope(){return view==='score'&&!scoreKeys095.active&&!live&&!playing}
+ function clefDialog(){
+  const q=p,t=tr(),d=node('div',null,'formstack'),s=select(Object.entries(scoreClefs).map(([id,c])=>[id,c.label]),t.clef);s.id='scoreClefChoiceI42';
+  d.append(node('p','Ключ применяется ко всему выбранному стану: '+t.name+'. Нотные высоты, длительности и текст не меняются. Смена ключа внутри стана пока недоступна.','panel-note'),label('Ключ',s),btn('Применить',()=>{
+   if(q!==p||!p.tracks.includes(t)||!Object.hasOwn(scoreClefs,s.value))return toast('Партитура изменилась. Откройте диалог заново.');
+   if(t.clef===s.value){$('modal').close();return}
+   if(edit(()=>{t.clef=s.value})!==false)$('modal').close();
+  },'primary'),btn('Отмена',()=>$('modal').close()));
+  modal('Ключ нотного стана',d);
+ }
+ function hairpin(down){
+  rangeMenu();const f=$('rangeKind');
+  if(f)f.value=down?'diminuendo':'crescendo';
+ }
+ function linked(t,e){
+  const a=e.t,b=a+e.d;
+  return (p.clipGroups||[]).some(g=>g.track===t.id&&linkInfo(p,g)&&a<barStart(g.start+g.length)&&barStart(g.start)<b)||(p.midiClips||[]).some(c=>c.track===t.id&&!c.dawOnly076&&a<c.start+c.length&&c.start<b);
+ }
+ function flipStem(reset=false){
+  if(!selectMode||selected===null)return toast('Выберите ноту стрелкой ↖.');
+  if($('phraseStatusI40')&&!$('phraseStatusI40').hidden)return toast('Сначала завершите выбор фразы (Esc).');
+  const t=tr();let hits=t.events.filter(e=>e.t===selected&&e.p.length);
+  if(scoreVoiceSelected)hits=hits.filter(e=>voiceNumber(e)===scoreVoiceSelected);
+  if(scorePitch!==null)hits=hits.filter(e=>e.p.includes(scorePitch));
+  if(hits.length!==1)return toast('Выберите конкретную ноту или голос.');
+  const e=hits[0];if((rhythmicInfo(e.d)?.base??480)>=1920)return toast('У целой ноты нет штиля.');
+  if(linked(t,e))return toast('Сначала сделайте связанный клип независимым.');
+  const old=stemDirection(e);
+  if(reset&&!old)return toast('Штиль уже автоматический.');
+  const side=reset?'':stemUpFor(e,e.p.map(m=>spelledStaffY(m,0,t.clef,e)),0)?'down':'up';
+  if(edit(()=>{if(side)e.stem=side;else delete e.stem})!==false)toast(reset?'Направление штиля: авто':'Штиль: '+(side==='up'?'вверх':'вниз'));
+ }
+ function init(){
+  const names=[['keySignature','K — тональность'],['keyMap','K — тональность с выбранного такта'],['meterMap','T — музыкальный размер'],['instruments','I — инструменты'],['rangeNote','H/Shift+H — crescendo/diminuendo; Фраза — ручной диапазон'],['voiceNote','X — перевернуть штиль выбранной ноты (Shift+X — авто)']];
+  for(const [id,title] of names){const b=$(id);if(b)b.title=title+' · только вне режима N/Игры'}
+  const help=$('helpView');if(help){
+   const section=document.createElement('section');section.id='scoreDialogKeysHelpI42';section.style.cssText='padding:14px;margin:12px 0;border:1px solid #8cc24a;border-radius:12px;background:#a2e66b12';
+   const h=document.createElement('h2');h.textContent='Быстрые команды партитуры';section.append(h);
+   for(const txt of ['Выйдите из набора N клавишей Esc. K — карта тональностей; T — карта размеров; Q — ключ всего выбранного стана; I — инструменты. Диалоги открываются сразу, изменения только после подтверждения.','H — crescendo, Shift+H — diminuendo: открывает знакомый выбор начала и конца диапазона.','X — переворот штиля выбранной ноты; Shift+X — автоматический штиль. Если активна созданная фразировочная лига, X и Shift+X управляют её стороной.']){
+    const p=document.createElement('p');p.textContent=txt;section.append(p)
+   }
+   (document.getElementById('selectionKeysHelpI41')||help.firstElementChild)?.after(section)
+  }
+  window.addEventListener('keydown',ev=>{
+   if(!scope()||ev.altKey||ev.ctrlKey||ev.metaKey||ev.isComposing||ev.defaultPrevented||document.querySelector('dialog[open]')||!$('popover').hidden)return;
+   if(ev.target instanceof Element&&ev.target.closest('input,textarea,select,[contenteditable]'))return;
+   let fn;
+   if(!ev.shiftKey&&ev.code==='KeyK')fn=keyMapMenu;
+   else if(!ev.shiftKey&&ev.code==='KeyT')fn=meterMapMenu;
+   else if(!ev.shiftKey&&ev.code==='KeyQ')fn=clefDialog;
+   else if(!ev.shiftKey&&ev.code==='KeyI')fn=()=>instruments('tracks');
+   else if(ev.code==='KeyH')fn=()=>hairpin(ev.shiftKey);
+   else if(selectMode&&ev.code==='KeyX')fn=()=>flipStem(ev.shiftKey);
+   if(fn){ev.preventDefault();ev.stopImmediatePropagation();if(!ev.repeat)fn()}
+  },true);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
 
 </script>
