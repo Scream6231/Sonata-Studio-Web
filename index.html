@@ -13499,6 +13499,8 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
  // A read-only adapter for the score voice command; active editing of a line is NOT a note selection.
  window.voiceTransferPhraseI42=()=>waiting||line?{blocked:true}:range&&validRange(range)?{track:range.track,voice:range.voice,start:range.start,end:range.end}:null;
  window.clearVoiceTransferPhraseI42=clear;
+ window.scorePhraseContextI52=()=>waiting&&staff(waiting)?{mode:'waiting',voice:waiting.voice,start:waiting.tick}:lineValid()?{mode:'line',voice:line.voice,start:line.start,end:line.end}:range&&validRange(range)?{mode:'range',voice:range.voice,start:range.start,end:range.end}:null;
+
  function paint(){
   if(!badge)return;
   if(range&&!validRange(range))range=null;
@@ -15486,4 +15488,312 @@ importXML=function(raw){
 }
 
 </style>
+
+<style>
+@media screen{
+ #scoreView.scoreUXI49 .statusbar #trackLabel{min-width:0;max-width:min(24vw,180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:1}
+ #scoreView.scoreUXI49 .statusbar #position.scoreStatusI52{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto;white-space:nowrap;color:var(--ux-muted);font-size:12px;line-height:1.2}
+ #position.scoreStatusI52 :is(.s52primary,.s52secondary){display:flex;align-items:center;gap:7px;min-width:0}
+ #position.scoreStatusI52 .s52mode{display:inline-flex;align-items:center;padding:3px 7px;border:1px solid var(--ux-border);border-radius:5px;font-weight:650;color:var(--ux-text);background:var(--ux-control);flex:none}
+ #position.scoreStatusI52[data-mode=letters] .s52mode,#position.scoreStatusI52[data-mode=play] .s52mode{background:var(--ux-active);color:var(--ux-active-text);border-color:var(--ux-accent)}
+ #position.scoreStatusI52 .s52voice,#position.scoreStatusI52 .s52loc{white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+ #position.scoreStatusI52 .s52sel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;color:var(--ux-text);min-width:0}
+ #position.scoreStatusI52 .s52guard{font-size:11px;color:var(--ux-accent);flex:none}
+ #position.scoreStatusI52 .s52hint{font-size:11px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #position.scoreStatusI52 .s52hint[hidden]{display:none}
+}
+@media screen and (max-width:1100px){
+ #position.scoreStatusI52 .s52hint{display:none}
+}
+@media screen and (max-width:679px){
+ #scoreView.scoreUXI49 .statusbar{flex-wrap:nowrap!important;gap:3px;overflow:hidden}
+ #scoreView.scoreUXI49 .statusbar #trackLabel{max-width:48px;min-width:22px;font-size:10px}
+ #scoreView.scoreUXI49 .statusbar #toggleKeys{width:34px;min-width:34px;padding:0!important;font-size:0!important;flex:none}
+ #scoreView.scoreUXI49 .statusbar #toggleKeys::before{content:'▥';font-size:16px}
+ #scoreView.scoreUXI49 .statusbar #position.scoreStatusI52{flex:1 1 98px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-width:0;white-space:nowrap;font-size:10px;overflow:hidden}
+ #position.scoreStatusI52 :is(.s52primary,.s52secondary){gap:4px;max-width:100%;overflow:hidden;white-space:nowrap}
+ #position.scoreStatusI52 :is(.s52mode,.s52voice,.s52loc,.s52sel,.s52guard){font-size:0!important;line-height:1.1}
+ #position.scoreStatusI52 :is(.s52mode,.s52voice,.s52loc,.s52sel,.s52guard)::after{content:attr(data-short);font-size:10px}
+ #position.scoreStatusI52 .s52mode{padding:2px 4px;line-height:10px;display:inline-flex}
+ #position.scoreStatusI52 .s52sel{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ #position.scoreStatusI52 .s52guard,#position.scoreStatusI52 .s52hint{display:none}
+ #scoreView.scoreUXI49 .statusbar>button:not(#toggleKeys){flex:none}
+}
+
+</style>
+<script>
+/* I52 read-only Score context; existing models, commands and input handlers untouched. */
+(()=>{
+ 'use strict';
+ function init(){
+ const position=$('position'),trackLabel=$('trackLabel'),badge=$('phraseStatusI40'),root=$('scoreView');if(!position||!trackLabel||!root)return;
+ const voiceLabel=v=>v?'Голос '+v:'Голос авто',shortVoice=v=>v?'Г'+v:'Авто';
+ const plural=(n,one,few,many)=>n%100>=11&&n%100<=14?many:n%10===1?one:n%10>=2&&n%10<=4?few:many;
+ const barNo=t=>barAtTick(clamp(t,0,Math.max(0,projectEnd()-1)))+1;
+ function location(t){
+  if(t>=projectEnd())return {full:'Конец партитуры',short:'Конец'};
+  const b=barAtTick(clamp(t,0,Math.max(0,projectEnd()-1))),den=Number(String(meterAtBar(b)).split('/').at(-1)),step=Number.isFinite(den)&&den>0?PPQ*4/den:PPQ;
+  const beat=Number((1+(t-barStart(b))/step).toFixed(2));
+  return {full:'Такт '+(b+1)+', доля '+beat,short:(b+1)+':'+beat};
+ }
+ const rangeLocation=(a,b)=>{const x=barNo(a),y=barNo(b);return {full:x===y?'Такт '+x:'Такты '+x+'–'+y,short:x===y?'т.'+x:'т.'+x+'–'+y}};
+ const pitchName=(m,e)=>{const s=pitchSpelling(m,e);return s.step+(s.alter?accidentalSymbol(s.alter):'')+s.octave};
+ function selectedEvent(t){
+  if(!Number.isInteger(selected))return null;
+  let hits=t.events.filter(e=>e.t===selected);
+  if(scoreVoiceSelected)hits=hits.filter(e=>voiceNumber(e)===scoreVoiceSelected);
+  if(Number.isInteger(scorePitch))hits=hits.filter(e=>e.p.includes(scorePitch));
+  return hits.length===1?hits[0]:hits.length?{ambiguous:true}:null;
+ }
+ function linked(t,a,b){
+  return (p.clipGroups||[]).some(g=>g.track===t.id&&linkInfo(p,g)&&a<barStart(g.start+g.length)&&barStart(g.start)<b)||
+   (p.midiClips||[]).some(c=>c.track===t.id&&!c.dawOnly076&&Number.isFinite(c.start)&&Number.isFinite(c.length)&&a<c.start+c.length&&c.start<b);
+ }
+ function compute(){
+  const t=tr();if(!t)return null;
+  const mode=live?'play':scoreKeys095.active?'letters':selectMode?'select':'input',
+   modeFull={play:'Игра',letters:'Набор N',select:'Выбор',input:'Ввод'}[mode],
+   modeShort={play:'Игра',letters:'N Набор',select:'Выбор',input:'Ввод'}[mode];
+  let v=inputVoice(),loc=location(cursor),sel='Курсор',selShort='',hint='',extra='',voiceKind='input';
+  if(mode==='letters'){sel='Буквы A–G';hint='A–G · Alt+1–4 · Esc';}
+  else if(mode==='play'){sel='Без записи';selShort='Без записи';hint='Свободная игра, ноты не записываются.'}
+  else if(mode==='input'){sel='Ввод на стане';selShort='Стан';hint='Выберите длительность и щёлкните на стане. N — буквенный набор.'}
+  else{
+   const context=window.scorePhraseContextI52?.();
+   if(context&&context.mode==='waiting'){
+    voiceKind='selection';v=context.voice;loc=location(context.start);sel=selShort='Начало фразы';hint='Выберите последнюю ноту этого же голоса или Esc.';
+   }else if(context&&context.mode==='line'){
+    voiceKind='selection';v=context.voice;loc=rangeLocation(context.start,context.end);sel=selShort='Лига';hint='Пробел / Shift+Пробел — длина; X — сторона, Esc — выход.';
+   }else if(context&&context.mode==='range'){
+    voiceKind='selection';v=context.voice;loc=rangeLocation(context.start,context.end);
+    const events=t.events.filter(e=>voiceNumber(e)===v&&e.t>=context.start&&e.t<=context.end),sound=events.filter(e=>e.p.length).length,rests=events.length-sound;
+    sel='Фраза: '+sound+' '+plural(sound,'нотное событие','нотных события','нотных событий')+(rests?' · '+rests+' '+plural(rests,'пауза','паузы','пауз'):'');selShort='Фр. '+sound+(rests?'+'+rests+'п':'');
+    hint='Shift+←/→ — границы; S / H / R; Ctrl+C/X; Esc.';
+    if(linked(t,context.start,Math.max(context.end+1,...events.map(e=>e.t+e.d))))extra='Связанный клип: для изменения отдельных событий может требоваться независимая копия.';
+   }else{
+    const e=selectedEvent(t);
+    if(e?.ambiguous){voiceKind='uncertain';v=scoreVoiceSelected;sel='Уточните ноту/голос';selShort='Уточнить';hint='На этой позиции несколько событий. Щёлкните конкретную головку ноты.'}
+    else if(e){
+     voiceKind='selection';v=voiceNumber(e);loc=location(e.t);
+     if(!e.p.length){sel=selShort='Пауза';hint='Delete — убрать выделенную паузу, если допустимо.'}
+     else if(e.p.length===1){sel='Нота '+pitchName(e.p[0],e);selShort=pitchName(e.p[0],e);hint='A–G / ↑↓ — высота; Shift+←/→ — фраза.'}
+     else{sel='Аккорд: '+e.p.length+' тона'+(Number.isInteger(scorePitch)&&e.p.includes(scorePitch)?', '+pitchName(scorePitch,e):'');selShort='Акк. '+e.p.length;hint='Выбранное событие — аккорд; некоторые действия требуют выбора фразы.'}
+     if(linked(t,e.t,e.t+e.d))extra='Связанный клип: для изменения отдельных событий может требоваться независимая копия.';
+    }else{v=inputVoice();sel='Нет выделения';selShort='Курсор';hint='Щёлкните ноту для правки или N для набора.'}
+   }
+  }
+  const vf=voiceKind==='selection'?voiceLabel(v):voiceKind==='uncertain'?'Голос не выбран':v?'Голос ввода '+v:'Голос ввода: авто',
+   vs=voiceKind==='uncertain'?'Г?':voiceKind==='input'&&mode==='select'?(v?'Вв.'+v:'Вв. авто'):shortVoice(v);
+  return {mode,modeFull,modeShort,v,vf,vs,loc,sel,selShort,hint,extra,staff:t.name};
+ }
+ function put(parent,cls,full,small){
+  const n=document.createElement('span');n.className=cls;n.dataset.short=small??full;n.textContent=full;parent.append(n);return n;
+ }
+ let last='';
+ function refresh(){
+  if(view!=='score')return;const x=compute();if(!x)return;
+  const signature=JSON.stringify(x);if(signature===last&&position.querySelector('.s52primary'))return;last=signature;
+  const title=[x.modeFull,'Стан: '+x.staff,x.vf,x.loc.full,x.sel,x.extra,x.hint].filter(Boolean).join(' · ');
+  const primary=document.createElement('span'),secondary=document.createElement('span');primary.className='s52primary';secondary.className='s52secondary';
+  put(primary,'s52mode',x.modeFull,x.modeShort);put(primary,'s52voice',x.vf,x.vs);
+  put(secondary,'s52loc',x.loc.full,x.loc.short);put(secondary,'s52sel',x.sel,x.selShort||'');
+  if(x.extra)put(secondary,'s52guard','Связанный клип','Связ.');
+  const hint=put(secondary,'s52hint',x.hint,'');hint.hidden=!x.hint;
+  position.replaceChildren(primary,secondary);position.dataset.mode=x.mode;position.title=title;position.setAttribute('aria-label',title);
+  trackLabel.title='Стан: '+x.staff;trackLabel.setAttribute('aria-label',trackLabel.title);
+ }
+ const oldRender=render;render=function(...args){const result=oldRender(...args);refresh();return result};
+ const oldSync=sync;sync=function(...args){const result=oldSync(...args);refresh();return result};
+ const oldSwitch=switchView;switchView=function(v){const result=oldSwitch(v);if(view==='score')refresh();return result};
+ $('voiceInput')?.addEventListener('change',refresh);
+ // The existing asynchronous Shift-click / line UI updates its badge after render.
+ if(badge)new MutationObserver(refresh).observe(badge,{attributes:true,attributeFilter:['hidden'],childList:true});
+ $('toggleKeys')?.setAttribute('aria-label',$('toggleKeys').title);
+ position.classList.add('scoreStatusI52');refresh();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+</script>
+
+<style>
+@media screen{
+ #scoreView.scoreUXI49 #scoreFinderOpenI53{width:31px;min-width:31px;height:31px;display:inline-grid;place-items:center;padding:0}
+ #scoreView.scoreUXI49 #scoreFinderOpenI53 svg{width:19px;height:19px}
+ #modal:has(#scoreFinderI53){--finder-bg:#1d2025;--finder-card:#25282e;--finder-border:#4c5057;--finder-focus:#b9f568;--finder-on:#d4ffac;--finder-active:#36472a;--finder-text:#f2f3f5;--finder-muted:#b9bec5;max-width:min(560px,calc(100vw - 24px));width:560px;padding:13px;border-radius:10px}
+ body.light #modal:has(#scoreFinderI53){--finder-bg:#f9faf9;--finder-card:#fff;--finder-border:#79867b;--finder-focus:#126b42;--finder-on:#fff;--finder-active:#126b42;--finder-text:#202620;--finder-muted:#4d5c51}
+ #scoreFinderI53{display:flex;flex-direction:column;gap:7px;min-width:0;color:var(--finder-text)}
+ #scoreFinderSearchI53{width:100%;height:39px;border:1px solid var(--finder-border);background:var(--finder-card);color:var(--finder-text);border-radius:6px;padding:7px 10px;font-size:15px}
+ #scoreFinderSearchI53:focus{outline:2px solid var(--finder-focus);outline-offset:-2px}
+ #scoreFinderSearchI53::placeholder{color:var(--finder-muted);opacity:1}
+ #scoreFinderI53 .scoreFinderStatusI53{font-size:11px;color:var(--finder-muted);margin:0;min-height:16px}
+ #scoreFinderListI53{max-height:min(480px,calc(100dvh - 190px));min-height:70px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:2px;overscroll-behavior:contain}
+ #scoreFinderI53 .scoreFinderResultI53{width:100%;min-height:42px;padding:5px 9px;border-radius:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:var(--finder-card);color:var(--finder-text);border:1px solid var(--finder-border);transition:none!important}
+ #scoreFinderI53 .scoreFinderResultI53[aria-selected=true]{background:var(--finder-active);color:var(--finder-on);border-color:var(--finder-focus);box-shadow:none;background-image:none!important;transition:none!important}
+ #scoreFinderI53 .scoreFinderLabelI53{display:flex;flex-direction:column;gap:2px;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+ #scoreFinderI53 .scoreFinderLabelI53 strong{font-size:13px}
+ #scoreFinderI53 .scoreFinderLabelI53 small{font-size:10px;color:var(--finder-muted)}
+ #scoreFinderI53 .scoreFinderResultI53[aria-selected=true] small{color:inherit;opacity:.9}
+ #scoreFinderI53 kbd{font-family:inherit;font-size:11px;white-space:nowrap;flex:none;color:inherit;opacity:.9}
+ #scoreFinderI53 .scoreFinderResultI53:disabled{opacity:.55}
+}
+@media screen and (max-width:679px){
+ #scoreView.scoreUXI49 #scoreFinderOpenI53{width:34px;min-width:34px;min-height:36px}
+ #modal:has(#scoreFinderI53){padding:10px}
+ #scoreFinderI53 .scoreFinderResultI53{min-height:44px}
+ #scoreFinderI53 .scoreFinderLabelI53 strong{font-size:12px}
+ #scoreFinderI53 kbd{font-size:10px}
+}
+@media screen and (max-width:679px) and (pointer:coarse){
+ #scoreView.scoreUXI49 #scoreFinderOpenI53{min-height:44px;width:40px;min-width:40px}
+}
+
+</style>
+<script>
+/* I53: explicit Score command finder. Curated existing nodes only; no new edit operations. */
+(()=>{
+ 'use strict';
+ function init(){
+  const root=$('scoreView'),dialog=$('modal'),file=$('fileMenu');if(!root||!dialog||!file||$('scoreFinderOpenI53'))return;
+  // [actual element ID, name, section, search aliases, real shortcut, select-focus instead of click]
+  const commands=[
+   ['quickSlurI38','Фразировочная лига','Лиги и текст','лигатура фраза slur соединить разные высоты','S · ↖'],
+   ['tieNote','Связующая лига','Лиги и текст','лигатура tie соединить одинаковые высоты'],
+   ['phraseSelectI40','Выбрать фразу — начало и конец','Лиги и текст','выделение диапазон лига фразировка shift клик'],
+   ['rangeNote','Фраза / лига / динамическая вилка','Лиги и текст','crescendo diminuendo крещендо диминуэндо вилки диапазон'],
+   ['scoreLyrics097','Текст песни / слова под нотами','Лиги и текст','лирика текст вокал куплет слог lyrics','Ctrl+L'],
+   ['scoreDirections','Текст / репетиционная метка','Лиги и текст','надпись ремарка указание обозначение текст техника'],
+   ['voiceInput','Выбрать голос ввода','Ноты','голос авто 1 2 3 4 voice ввод','Alt+1–4 · N',true],
+   ['voiceMoveI42','Перенос выбранной ноты в другой голос','Ноты','голос сменить распределение фраза voice','Alt+1–4 · ↖'],
+   ['voiceNote','Голос / направление штиля','Ноты','голос штиль вверх вниз stem полифония'],
+   ['rhythmMode','Ритм / триоли / квинтоли','Ноты','триоль квинтоль tuplets длительности',null,true],
+   ['chord','Аккорд','Ноты','аккорд chord добавлять ноты'],
+   ['spellNote','Энгармоническая замена','Ноты','диез бемоль написание ноты'],
+   ['quickExpressionI44','Быстрые штрихи / динамика','Ноты','стаккато тенуто акцент piano forte p f articulation'],
+   ['expressionNote','Штрихи и динамика','Ноты','артикуляция стаккато тенуто акцент динамика'],
+   ['graceNote','Форшлаг','Ноты','украшение grace короткий длинный'],
+   ['ornamentNote','Мелизмы','Ноты','трель мордент группетто украшения ornament'],
+   ['meterMap','Размер-карта','Партитура','метр размер тактов 4/4 6/8 time signature','T'],
+   ['tempoMap','Темп-карта','Партитура','темп скорость bpm tempo'],
+   ['keyMap','Тон-карта / ключевые знаки','Партитура','тональность тон ключ знаки key signature','K'],
+   ['keySignature','Начальная тональность','Партитура','тональность мажор минор key'],
+   ['scoreLayout','Вёрстка партитуры','Партитура','лист поля размер страницы перенос системы'],
+   ['scoreReference828','Листы','Партитура','лист страницы'],
+   ['scoreRepeats','Репризы','Партитура','повторы альтернативные концовки repeat'],
+   ['scoreParts','Инструментальные партии','Партитура','партии партия голоса parts'],
+   ['instruments','Инструменты / нотные станы','Партитура','добавить стан инструмент instrument','I'],
+   ['print','Печать партитуры','Партитура','печать бумага print pdf'],
+   ['scoreLegato827','Связное воспроизведение','Звук','связно legato длительность'],
+   ['scoreVoiceStudy828','Разбор голосов','Звук','голос прослушать партия разбор'],
+   ['scorePianoMenu101','Тембр фортепиано','Звук','тембр пианино инструмент звук'],
+   ['scoreSound100','Выбрать источник звука','Звук','встроенные звуки vst3',null,true],
+   ['scoreVst100','Инструменты VST3','Звук','плагины vst plugin'],
+   ['scoreVstEditor100','Редактор VST3','Звук','плагин редактор vst'],
+   ['scoreSendToDAW093','Передать в DAW','Звук','daw независимый паттерн'],
+   ['focusRollI12','Открыть ноту в Piano Roll','Звук','daw пиано ролл исходная нота'],
+   ['addBar','Добавить пустой такт в конец','Ввод','такт добавить новый палочка bar measure','Ctrl+B'],
+   ['measureOpsI40','Вставить или удалить такт','Ввод','такты вставка удаление перед после bar measure','Ctrl+Shift+B · после'],
+   ['scoreKeypad095','Буквенный набор нот (N)','Ввод','набор ввод ноты клавиатура a b c d e f g','N'],
+   ['selectMode','Переключить режим выбора','Ввод','выбор стрелка выделение'],
+   ['rest','Вставить паузу','Ввод','пауза молчание rest','Num 0'],
+   ['undo','Отменить действие','Правка','назад undo отмена','Ctrl+Z'],
+   ['redo','Повторить отменённое действие','Правка','вперед redo повтор','Ctrl+Y'],
+   ['delete','Удалить выделенную ноту или фразу','Правка','стереть удалить delete','Delete'],
+   ['scoreCopyI45','Копировать выделение','Правка','буфер копия нота фраза copy','Ctrl+C'],
+   ['scorePasteI45','Вставить из буфера Sonata','Правка','буфер вставка paste','Ctrl+V'],
+   ['scoreCutI46','Вырезать выделение','Правка','буфер вырезать cut','Ctrl+X'],
+   ['fileMenu','Файл — открыть, сохранить, экспорт','Файлы','сохранить открыть экспорт файл musicxml midi sonata'],
+   ['sonataLibraryButton','Мои партитуры','Файлы','библиотека партитур локальная импорт'],
+   ['play','Воспроизвести','Звук','играть play playback'],
+   ['stop','Остановить воспроизведение','Звук','стоп stop']
+  ];
+  const normalize=s=>String(s??'').normalize('NFC').toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\p{N}+–-]+/gu,' ').trim();
+  const opener=document.createElement('button');opener.id='scoreFinderOpenI53';opener.type='button';opener.title='Поиск команд партитуры';opener.setAttribute('aria-label',opener.title);
+  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 20 20');icon.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d','M12.5 12.5l4.5 4.5 M14.5 8.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0z');path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','1.65');path.setAttribute('stroke-linecap','round');icon.append(path);opener.append(icon);file.parentElement.append(opener);
+  let current=null;
+  const target=c=>$(c[0]),exists=c=>{const n=target(c);return n&&root.contains(n)&&!n.hidden&&!n.closest('[hidden]')};
+  function score(c,q){
+   if(!q)return 0;
+   const name=normalize(c[1]),alias=normalize([c[3],c[4]].filter(Boolean).join(' ')),group=normalize(c[2]),all=name+' '+alias+' '+group;
+   if(!q.split(' ').every(t=>all.includes(t)))return -1;
+   if(name===q)return 500;
+   if(name.startsWith(q))return 400;
+   if(name.split(' ').some(x=>x.startsWith(q)))return 300;
+   if(alias.split(' ').some(x=>x.startsWith(q)))return 200;
+   return 100;
+  }
+  function returnFocus(){requestAnimationFrame(()=>{if(view==='score'&&!dialog.open&&!document.querySelector('dialog[open]')&&$('popover').hidden&&opener.isConnected)opener.focus({preventScroll:true})})}
+  function finish(state,restore=true){
+   if(current!==state)return;current=null;
+   dialog.removeEventListener('close',state.closed);dialog.removeEventListener('cancel',state.cancel);
+   if(dialog.open)dialog.close();
+   if(restore)returnFocus();
+  }
+  function selectResult(state,i){
+   if(current!==state)return;
+   if(i<0){state.active=-1;state.search.removeAttribute('aria-activedescendant')}
+   else{state.active=i;state.search.setAttribute('aria-activedescendant','scoreFinderResultI53_'+i)}
+   for(let j=0;j<state.rows.length;j++)state.rows[j].setAttribute('aria-selected',String(j===state.active));
+   if(i>=0)state.rows[i].scrollIntoView({block:'nearest'});
+  }
+  function apply(state,c){
+   if(current!==state||view!=='score')return;
+   const n=target(c);
+   if(!exists(c)||n.disabled||n.getAttribute('aria-disabled')==='true'){state.status.textContent='Команда сейчас недоступна.';return}
+   // Close before invoking the original action so its native dialog/focus guards apply normally.
+   finish(state,false);
+   const detail=n.closest('.scoreRibbonAdvanced39');
+   if(detail&&!detail.open)detail.querySelector('summary')?.click();
+   if(c[5]){
+    n.focus({preventScroll:true});toast('Выберите нужное значение в открытом разделе.');return;
+   }
+   n.click();returnFocus();
+  }
+  function populate(state){
+   const q=normalize(state.search.value),ranked=commands.filter(exists).map(c=>({c,r:score(c,q)})).filter(x=>x.r>=0).sort((a,b)=>b.r-a.r);
+   state.results=ranked.map(x=>x.c);state.rows=[];state.list.replaceChildren();
+   state.results.forEach((c,i)=>{
+    const n=target(c),row=document.createElement('button');row.type='button';row.className='scoreFinderResultI53';row.id='scoreFinderResultI53_'+i;
+    row.setAttribute('role','option');row.setAttribute('aria-selected','false');row.tabIndex=-1;
+    const label=node('span',null,'scoreFinderLabelI53');label.append(node('strong',c[1]),node('small',c[2]));
+    row.append(label);if(c[4])row.append(node('kbd',c[4]));
+    if(n.disabled||n.getAttribute('aria-disabled')==='true'){row.disabled=true;row.setAttribute('aria-disabled','true');row.title='Сейчас недоступно'}
+    else row.addEventListener('click',()=>apply(state,c),{once:true});
+    state.rows.push(row);state.list.append(row);
+   });
+   selectResult(state,-1);state.list.scrollTop=0;
+   state.status.textContent=state.results.length?'Найдено: '+state.results.length+' · ↑↓ выбрать · Enter открыть':'Нет совпадений. Попробуйте другое слово.';
+  }
+  function open(){
+   if(view!=='score'||dialog.open||document.querySelector('dialog[open]')||current)return;
+   const content=node('section',null,'scoreFinderI53');content.id='scoreFinderI53';
+   const search=document.createElement('input');search.id='scoreFinderSearchI53';search.type='search';search.placeholder='Например: лига, голос, текст…';search.setAttribute('aria-label','Найти команду партитуры');
+   search.setAttribute('role','combobox');search.setAttribute('aria-autocomplete','list');search.setAttribute('aria-expanded','true');search.setAttribute('aria-controls','scoreFinderListI53');
+   const list=node('div',null,'scoreFinderListI53');list.id='scoreFinderListI53';list.setAttribute('role','listbox');list.setAttribute('aria-label','Найденные команды');
+   const status=node('p','', 'scoreFinderStatusI53');status.setAttribute('role','status');content.append(search,status,list);
+   const state={search,list,status,rows:[],results:[],active:-1,closed:null,cancel:null};current=state;
+   state.closed=()=>finish(state,true);state.cancel=ev=>{ev.preventDefault();finish(state,true)};
+   modal('Поиск команд',content);dialog.addEventListener('close',state.closed);dialog.addEventListener('cancel',state.cancel);
+   search.addEventListener('input',()=>populate(state));
+   search.addEventListener('keydown',ev=>{
+    if(ev.isComposing)return;
+    if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){
+     ev.preventDefault();ev.stopPropagation();const d=ev.key==='ArrowDown'?1:-1,n=state.rows.length;let i=state.active<0?(d>0?-1:n):state.active;
+     for(let step=0;step<n;step++){i=(i+d+n)%n;if(!state.rows[i].disabled){selectResult(state,i);break}}return;
+    }
+    if(ev.key==='Enter'){ev.preventDefault();ev.stopPropagation();if(ev.repeat)return;
+     if(state.active>=0&&!state.rows[state.active]?.disabled)apply(state,state.results[state.active]);
+     else state.status.textContent='Сначала выберите результат стрелкой ↓ или нажмите на него.';return;
+    }
+    if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();finish(state,true)}
+   });
+   populate(state);search.focus({preventScroll:true});
+  }
+  opener.addEventListener('click',open);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+</script>
 </body></html>
