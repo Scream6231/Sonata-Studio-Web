@@ -14427,7 +14427,7 @@ importXML=function(raw){
   return JSON.stringify(out);
  }
  function spanMarks(t,a,b){return (t.scoreDirections||[]).some(x=>x.tick>=a&&x.tick<b)||(t.freeLyrics097||[]).some(x=>x.t>=a&&x.t<b)}
- function selectSource(){
+ function selectSource(forDelete=false){
   const t=tr(),phrase=window.voiceTransferPhraseI42?.();
   if(phrase?.blocked)return error('Завершите или отмените выбор фразы / лиги.');
   let events=[],v,start,last,end;
@@ -14451,7 +14451,7 @@ importXML=function(raw){
   if(linked(t,start,end))return error('Сначала сделайте связанный клип независимым.');
   if(fixed())return error('Копирование в фиксированной импортированной вёрстке пока недоступно.');
   if(spanMarks(t,start,end))return error('В выделении отдельный текст или обозначение над станом. Копирование пока недоступно.');
-  const raw=Array.isArray(t.ranges)?t.ranges:[],ranges=[],multi=t.events.some(e=>voiceNumber(e)!==v&&overlap(e.t,e.t+e.d,start,end));
+  const raw=Array.isArray(t.ranges)?t.ranges:[],ranges=[],sourceRanges=[],multi=t.events.some(e=>voiceNumber(e)!==v&&overlap(e.t,e.t+e.d,start,end));
   for(const r of raw){
    if(!r||!['slur','crescendo','diminuendo'].includes(r.kind))continue;
    if(r.kind==='slur'&&voiceNumber(r)!==v){
@@ -14463,10 +14463,10 @@ importXML=function(raw){
    if(r.start<start||r.end>(r.kind==='slur'?last:end))return error('Выделена только часть лиги или динамической вилки.');
    if(r.kind!=='slur'&&multi)return error('Динамическая вилка всего стана неоднозначна при выборе одного из голосов.');
    if(r.kind==='slur'&&(!events.some(e=>e.t===r.start&&e.p.length)||!events.some(e=>e.t===r.end&&e.p.length)))return error('Не найдены крайние ноты лиги.');
-   ranges.push({...clone(r),start:r.start-start,end:r.end-start});
+   ranges.push({...clone(r),start:r.start-start,end:r.end-start});sourceRanges.push(r);
   }
   const copies=events.map(e=>{const x=clone(e);x.t-=start;delete x.noteIdsI3;return x});
-  return {span:end-start,voice:v,profile:profile(start,end),events:copies,ranges};
+  return {span:end-start,voice:v,profile:profile(start,end),events:copies,ranges,...(forDelete?{sourceEvents:events,sourceRanges,sourceStart:start}:{})};
  }
  function copy(){
   const next=selectSource();if(next.error){clip=null;toast(next.error+' Буфер Sonata очищен.');return false}
@@ -14497,17 +14497,53 @@ importXML=function(raw){
    const e=copies[0];selected=e.t;cursor=finish;scorePitch=e.p[0]??null;scoreVoiceSelected=voiceNumber(e);
   })!==false){window.clearVoiceTransferPhraseI42?.();toast('Вставлено из буфера Sonata: '+copies.length+' событий. Исходные ноты сохранены.');return true}
  }
+ /* I46: reuse I45 immutable selection plan, commit one reversible musical edit. */
+ function cutDelete(cut){
+  const next=selectSource(true);
+  if(next.error)return toast(next.error+' Исходные ноты и буфер не изменены.');
+  const {sourceEvents,sourceRanges,sourceStart,...snapshot}=next,t=tr();
+  // A single pitch hit is not a full-chord selection.
+  if(!window.voiceTransferPhraseI42?.()&&sourceEvents[0].p.length>1)
+   return toast('Выберите целую фразу для удаления аккорда; отдельный тон пока не удаляется. Ноты и буфер сохранены.');
+  if(sourceEvents.some(e=>graceList827(e).length))
+   return toast('Форшлаги пока не вырезаются. Ноты и буфер сохранены.');
+  if(sourceEvents.some(e=>e.dynamic)&&t.events.some(e=>voiceNumber(e)!==snapshot.voice))
+   return toast('Динамика всего стана затрагивает другие голоса. Ноты и буфер сохранены.');
+  const evset=new Set(sourceEvents),rset=new Set(sourceRanges),
+        events=t.events.filter(e=>!evset.has(e)),ranges=(t.ranges||[]).filter(r=>!rset.has(r));
+  if(!compatible(events))return toast('Проверка оставшихся событий не пройдена. Ноты и буфер сохранены.');
+  if(edit(()=>{
+   t.events=events;
+   if(sourceRanges.length)t.ranges=ranges;
+   cursor=sourceStart;selected=null;scorePitch=null;scoreVoiceSelected=0;
+  })===false)return;
+  if(cut)clip=snapshot;
+  window.clearVoiceTransferPhraseI42?.();
+  toast((cut?'Вырезано в буфер Sonata: ':'Удалено: ')+sourceEvents.length+' событий'+(sourceRanges.length?', обозначений '+sourceRanges.length:'')+'. Такты не сдвинуты. Ctrl+Z — отмена.');
+ }
+
  function init(){
   const anchor=$('selectMode');if(!anchor||$('scoreCopyI45'))return;
   // Both are visible in the existing compact editbar, so touch users need no physical keyboard.
   const a=btn('⧉',()=>{if(scope())copy();else toast('Перейдите в режим выбора ↖.');});a.id='scoreCopyI45';a.title='Копировать ноту/аккорд/паузу/фразу · Ctrl+C (буфер Sonata)';a.setAttribute('aria-label',a.title);
   const z=btn('▣',()=>{if(scope())paste();else toast('Перейдите в режим выбора ↖.');});z.id='scorePasteI45';z.title='Вставить в выбранное пустое место · Ctrl+V (буфер Sonata)';z.setAttribute('aria-label',z.title);
-  const ribbon=$('delete')?.parentElement;if(ribbon?.classList.contains('scoreRibbonGroup39'))ribbon.append(a,z);else anchor.after(a,z);
+  const del=$('delete');
+  const cut=btn('✂',()=>{if(scope())cutDelete(true);else toast('Перейдите в режим выбора ↖.');});cut.id='scoreCutI46';cut.title='Вырезать выделенную ноту/фразу · Ctrl+X (буфер Sonata)';cut.setAttribute('aria-label',cut.title);
+  if(del){del.title='Удалить выделенную ноту/фразу · Delete (такты остаются)';del.setAttribute('aria-label',del.title);del.addEventListener('click',e=>{if(view!=='score')return;e.preventDefault();e.stopImmediatePropagation();if(scope())cutDelete(false);else toast('Перейдите в режим выбора ↖.');},true);}
+  const ribbon=del?.parentElement;if(ribbon?.classList.contains('scoreRibbonGroup39'))ribbon.append(a,z,cut);else anchor.after(a,z,cut);
   window.addEventListener('keydown',e=>{
-   if(!scope()||e.repeat||e.isComposing||e.defaultPrevented||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||
+   if(view!=='score'||e.isComposing||e.defaultPrevented||
      document.querySelector('dialog[open]')||!$('popover').hidden||e.target?.closest?.('input,textarea,select,[contenteditable]')||
      !window.getSelection()?.isCollapsed)return;
-   if(e.code==='KeyC'&&selected!==null){e.preventDefault();e.stopImmediatePropagation();copy()}
+   const removeKey=['Delete','Backspace'].includes(e.key);
+   if(removeKey){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(scope()&&!e.repeat&&!e.altKey&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&selected!==null)cutDelete(false);
+    return;
+   }
+   if(!scope()||e.repeat||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey))return;
+   if(e.code==='KeyX'&&selected!==null){e.preventDefault();e.stopImmediatePropagation();cutDelete(true)}
+   else if(e.code==='KeyC'&&selected!==null){e.preventDefault();e.stopImmediatePropagation();copy()}
    else if(e.code==='KeyV'&&clip){e.preventDefault();e.stopImmediatePropagation();paste()}
   },true);
  }
