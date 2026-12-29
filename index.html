@@ -14405,4 +14405,114 @@ importXML=function(raw){
 };
 
 </script>
+
+<script>
+/* Score-only local clipboard. Never touches the OS clipboard or source musical events. */
+(()=>{
+ 'use strict';
+ let clip=null;
+ const error=message=>({error:message}),overlap=(a,b,c,d)=>a<d&&c<b;
+ const scope=()=>view==='score'&&selectMode&&!scoreKeys095.active&&!live&&!playing;
+ const linked=(t,a,b)=>(p.clipGroups||[]).some(g=>g.track===t.id&&linkInfo(p,g)&&overlap(a,b,barStart(g.start),barStart(g.start+g.length)))||
+  (p.midiClips||[]).some(c=>c.track===t.id&&!c.dawOnly076&&Number.isFinite(c.start)&&Number.isFinite(c.length)&&overlap(a,b,c.start,c.start+c.length));
+ const fixed=()=>!!p.scoreLayout?.sourceLayout||(p.scoreParts||[]).some(x=>x.scoreLayout?.sourceLayout);
+ // Same meter and internal bar boundaries, including irregular measure length and key map.
+ function profile(a,b){
+  const first=barAtTick(a),out=[];
+  for(let j=first;j<p.bars;j++){
+   const tick=barStart(j);if(j>first&&tick>=b)break;
+   const k=keyAtBar(j);
+   out.push([Math.max(0,tick-a),meterAtBar(j),barStart(j+1)-tick,k.fifths,k.mode]);
+  }
+  return JSON.stringify(out);
+ }
+ function spanMarks(t,a,b){return (t.scoreDirections||[]).some(x=>x.tick>=a&&x.tick<b)||(t.freeLyrics097||[]).some(x=>x.t>=a&&x.t<b)}
+ function selectSource(){
+  const t=tr(),phrase=window.voiceTransferPhraseI42?.();
+  if(phrase?.blocked)return error('Завершите или отмените выбор фразы / лиги.');
+  let events=[],v,start,last,end;
+  if(phrase){
+   if(phrase.track!==t.id)return error('Заново выберите фразу.');
+   v=phrase.voice;start=phrase.start;last=phrase.end;
+   const first=t.events.filter(e=>e.t===start&&e.p.length&&voiceNumber(e)===v),tail=t.events.filter(e=>e.t===last&&e.p.length&&voiceNumber(e)===v);
+   if(first.length!==1||tail.length!==1)return error('Крайние ноты фразы неоднозначны.');
+   end=last+tail[0].d;
+   events=t.events.filter(e=>voiceNumber(e)===v&&overlap(e.t,e.t+e.d,start,end)).sort((a,b)=>a.t-b.t);
+  }else{
+   if(!Number.isInteger(selected))return error('Выберите ноту, паузу или фразу.');
+   const hits=t.events.filter(e=>e.t===selected&&voiceNumber(e)===scoreVoiceSelected&&(Number.isInteger(scorePitch)?e.p.includes(scorePitch):!e.p.length));
+   if(hits.length!==1)return error('Выберите однозначную ноту, аккорд или паузу.');
+   events=hits;v=voiceNumber(hits[0]);start=last=hits[0].t;end=start+hits[0].d;
+  }
+  if(!events.length||events.some(e=>e.t<start||e.t+e.d>end)||events.some((e,i)=>i>0&&e.t<events[i-1].t+events[i-1].d))
+   return error('Выделение захватывает часть длительной ноты или неоднозначный аккорд.');
+  if(!v&&t.events.some(e=>voiceNumber(e)!==0))return error('Автоматический голос неоднозначен.');
+  if(events.some(e=>!rhythmicInfo(e.d)||rhythmicInfo(e.d).actual||e.beams827?.length||e.tieIn||e.tieOut))return error('Триоли, нестандартные длительности, ручные рёбра или часть связующей лиги пока не копируются.');
+  if(linked(t,start,end))return error('Сначала сделайте связанный клип независимым.');
+  if(fixed())return error('Копирование в фиксированной импортированной вёрстке пока недоступно.');
+  if(spanMarks(t,start,end))return error('В выделении отдельный текст или обозначение над станом. Копирование пока недоступно.');
+  const raw=Array.isArray(t.ranges)?t.ranges:[],ranges=[],multi=t.events.some(e=>voiceNumber(e)!==v&&overlap(e.t,e.t+e.d,start,end));
+  for(const r of raw){
+   if(!r||!['slur','crescendo','diminuendo'].includes(r.kind))continue;
+   if(r.kind==='slur'&&voiceNumber(r)!==v){
+    if(voiceNumber(r)===0&&v!==0&&r.start<end&&r.end>=start)return error('Неоднозначная автоматическая лига в выделении.');
+    continue;
+   }
+   const touches=r.kind==='slur'?r.start<end&&r.end>=start:overlap(r.start,r.end,start,end);
+   if(!touches)continue;
+   if(r.start<start||r.end>(r.kind==='slur'?last:end))return error('Выделена только часть лиги или динамической вилки.');
+   if(r.kind!=='slur'&&multi)return error('Динамическая вилка всего стана неоднозначна при выборе одного из голосов.');
+   if(r.kind==='slur'&&(!events.some(e=>e.t===r.start&&e.p.length)||!events.some(e=>e.t===r.end&&e.p.length)))return error('Не найдены крайние ноты лиги.');
+   ranges.push({...clone(r),start:r.start-start,end:r.end-start});
+  }
+  const copies=events.map(e=>{const x=clone(e);x.t-=start;delete x.noteIdsI3;return x});
+  return {span:end-start,voice:v,profile:profile(start,end),events:copies,ranges};
+ }
+ function copy(){
+  const next=selectSource();if(next.error){clip=null;toast(next.error+' Буфер Sonata очищен.');return false}
+  clip=next;toast('Скопировано в буфер Sonata: '+clip.events.length+' событий'+(clip.ranges.length?', обозначений '+clip.ranges.length:'')+'. Выберите пустое место и Ctrl+V.');return true;
+ }
+ function paste(){
+  if(!clip)return toast('Буфер Sonata пуст. Выберите ноту/фразу и Ctrl+C.');
+  const t=tr(),phrase=window.voiceTransferPhraseI42?.();
+  if(phrase)return toast('Снимите выделение фразы, укажите пустую позицию вставки.');
+  if(!Number.isInteger(cursor)||cursor<0)return toast('Укажите место вставки на стане.');
+  const dest=cursor,finish=dest+clip.span;
+  if(finish>projectEnd())return toast('Добавьте такты для вставки.');
+  if(t.events.some(e=>overlap(e.t,e.t+e.d,dest,finish)))return toast('Место вставки занято; ничего не изменено.');
+  if(fixed())return toast('Вставка в фиксированной импортированной вёрстке пока недоступна.');
+  if(linked(t,dest,finish))return toast('Сначала сделайте связанный клип независимым.');
+  if(profile(dest,finish)!==clip.profile)return toast('Размеры, границы тактов или тональности места вставки отличаются.');
+  if(spanMarks(t,dest,finish))return toast('В месте вставки уже есть отдельные слова / обозначения.');
+  if(!clip.voice&&t.events.some(e=>voiceNumber(e)>0))return toast('Автоматический голос назначения неоднозначен.');
+  const raw=Array.isArray(t.ranges)?t.ranges:[];
+  if(raw.some(r=>r&&(r.kind==='slur'?r.start<finish&&r.end>=dest:overlap(r.start,r.end,dest,finish))))return toast('В месте вставки уже есть фразовое обозначение.');
+  const copies=clip.events.map(e=>({...clone(e),t:e.t+dest})),rangeCopies=clip.ranges.map(r=>({...clone(r),start:r.start+dest,end:r.end+dest}));
+  const events=[...t.events,...copies].sort((a,b)=>a.t-b.t),ranges=[...raw,...rangeCopies];
+  if(ranges.length>512||!compatible(events))return toast('Вставка не прошла проверку голосов или предела обозначений.');
+  const checked=cleanRanges({...t,events,ranges});
+  if(rangeCopies.some(r=>!checked.some(x=>x.kind===r.kind&&x.start===r.start&&x.end===r.end&&voiceNumber(x)===voiceNumber(r))))return toast('Вставка фразовых обозначений не прошла проверку.');
+  if(edit(()=>{
+   t.events=events;if(rangeCopies.length)t.ranges=ranges;
+   const e=copies[0];selected=e.t;cursor=finish;scorePitch=e.p[0]??null;scoreVoiceSelected=voiceNumber(e);
+  })!==false){window.clearVoiceTransferPhraseI42?.();toast('Вставлено из буфера Sonata: '+copies.length+' событий. Исходные ноты сохранены.');return true}
+ }
+ function init(){
+  const anchor=$('selectMode');if(!anchor||$('scoreCopyI45'))return;
+  // Both are visible in the existing compact editbar, so touch users need no physical keyboard.
+  const a=btn('⧉',()=>{if(scope())copy();else toast('Перейдите в режим выбора ↖.');});a.id='scoreCopyI45';a.title='Копировать ноту/аккорд/паузу/фразу · Ctrl+C (буфер Sonata)';a.setAttribute('aria-label',a.title);
+  const z=btn('▣',()=>{if(scope())paste();else toast('Перейдите в режим выбора ↖.');});z.id='scorePasteI45';z.title='Вставить в выбранное пустое место · Ctrl+V (буфер Sonata)';z.setAttribute('aria-label',z.title);
+  const ribbon=$('delete')?.parentElement;if(ribbon?.classList.contains('scoreRibbonGroup39'))ribbon.append(a,z);else anchor.after(a,z);
+  window.addEventListener('keydown',e=>{
+   if(!scope()||e.repeat||e.isComposing||e.defaultPrevented||e.altKey||e.shiftKey||!(e.ctrlKey||e.metaKey)||
+     document.querySelector('dialog[open]')||!$('popover').hidden||e.target?.closest?.('input,textarea,select,[contenteditable]')||
+     !window.getSelection()?.isCollapsed)return;
+   if(e.code==='KeyC'&&selected!==null){e.preventDefault();e.stopImmediatePropagation();copy()}
+   else if(e.code==='KeyV'&&clip){e.preventDefault();e.stopImmediatePropagation();paste()}
+  },true);
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+
+</script>
 </body></html>
