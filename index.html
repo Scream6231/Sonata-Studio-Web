@@ -2391,7 +2391,672 @@ function serializeAttributeMarkers(marker){
  return keys||staves||transposes?'<attributes>'+keys+staves+transposes+'</attributes>':'';
 }
 
-return {staffIdentity,MusicXMLTransposeMap,parseMusicXMLTransposeMap,canonicalizeWrittenDTO,projectCanonicalDTO,attributesMarkers,serializeAttributeMarkers}})());return api})();
+return {staffIdentity,MusicXMLTransposeMap,parseMusicXMLTransposeMap,canonicalizeWrittenDTO,projectCanonicalDTO,attributesMarkers,serializeAttributeMarkers}})());Object.assign(api,(()=>{
+/** View-only cue layer. No audio, source mutation, or inferred linkage. */
+const {Q}=api;
+const copy=x=>JSON.parse(JSON.stringify(x));
+const freeze=x=>{if(x&&typeof x==='object'){for(const v of Object.values(x))freeze(v);Object.freeze(x)}return x};
+const plain=x=>x&&typeof x==='object'&&!Array.isArray(x);
+const safeID=x=>typeof x==='string'&&/^[A-Za-z0-9_.:%-]{1,256}$/.test(x);
+class CueError extends Error{constructor(code,msg,details={}){super(msg);this.name='CueError';this.code=code;this.details=details}}
+const reject=(code,msg,details)=>{throw new CueError(code,msg,details)};
+const requireId=(x,label)=>{if(!safeID(x))reject('ID','Invalid '+label);return x};
+function time(x,label,positive=false){let q;try{q=Q.from(x)}catch{reject('TIME','Invalid exact '+label)}if(q.cmp(0)<0||positive&&q.cmp(0)===0)reject('TIME','Invalid '+label);return q}
+function normalizeWrittenPitch(p){
+ if(!plain(p)||!['A','B','C','D','E','F','G'].includes(p.step)||!Number.isSafeInteger(p.octave)||p.octave<0||p.octave>9)reject('PITCH','Unsupported written pitch');
+ let a;try{a=Q.from(p.alter??0)}catch{reject('PITCH','Invalid written alteration')}
+ if(a.cmp(-4)<0||a.cmp(4)>0)reject('PITCH','Written alteration out of bounds');
+ return {step:p.step,octave:p.octave,alter:a.toJSON()};
+}
+function identity(e){if(!plain(e))reject('EVENT','Invalid event');requireId(e.id,'event ID');requireId(e.partId,'part ID');requireId(e.voice,'voice');if(!Number.isSafeInteger(e.staff)||e.staff<1||e.staff>64)reject('STAFF','Invalid staff');}
+function list(x,label){if(!Array.isArray(x)||x.length>100000)reject('LIMIT','Invalid '+label);return x}
+function text(e){if(e.label!==undefined&&(typeof e.label!=='string'||e.label.length>10000))reject('TEXT','Invalid label');if(e.text!==undefined&&(typeof e.text!=='string'||e.text.length>10000))reject('TEXT','Invalid cue text')}
+function baseValidate({events,cues}){
+ const byId=new Map(),used=new Set();
+ for(const e of list(events,'source events')){
+  identity(e);if(used.has(e.id))reject('ID_DUPLICATE','Duplicate source ID',{id:e.id});used.add(e.id);
+  if(!['note','rest','grace'].includes(e.kind)||(e.cue!==undefined&&e.cue!==false)||(e.silentCue!==undefined&&e.silentCue!==false)||e.sourceRef!==undefined||e.role==='cue'||e.role==='ossia'||e.staffType!==undefined&&e.staffType!=='regular'||e.kind!=='rest'&&e.sounding===false)reject('SOURCE_KIND','Cue/ossia must never enter source event collection');
+  time(e.start,'source start');time(e.duration,'source duration',e.kind!=='grace');
+  if(e.kind==='note')normalizeWrittenPitch(e.writtenPitch);
+  byId.set(e.id,e);
+ }
+ for(const c of list(cues,'cue events')){
+  identity(c);text(c);if(used.has(c.id))reject('ID_DUPLICATE','Cue ID collides with existing ID',{id:c.id});used.add(c.id);
+  if(c.kind!=='cue'||c.sounding!==false||!['snapshot','linked'].includes(c.mode))reject('CUE_KIND','Cue must explicitly be non-sounding');
+  if(c.mode==='snapshot'){
+   if(c.sourceRef!==undefined)reject('REFERENCE','Snapshot cannot have an unverified source link');
+   time(c.start,'cue start');time(c.duration,'cue duration',true);normalizeWrittenPitch(c.writtenPitch);
+  }else{
+   if(c.start!==undefined||c.duration!==undefined||c.writtenPitch!==undefined||c.xml!==undefined)reject('LINK_SHADOW','Linked cue must have no stale authored pitch/time/XML overrides');
+   if(!plain(c.sourceRef)||Object.keys(c.sourceRef).some(k=>!['noteId','partId','staff','voice'].includes(k)))reject('REFERENCE','Invalid explicit source reference');
+   const r=c.sourceRef,e=byId.get(requireId(r.noteId,'source note ID'));
+   if(!e||e.kind!=='note'||e.partId!==r.partId||e.staff!==r.staff||e.voice!==r.voice)reject('REFERENCE','Missing, non-note, or identity-mismatched source reference',{cueId:c.id,noteId:r.noteId});
+   if(e.partId===c.partId&&e.staff===c.staff)reject('REFERENCE','Self cue same staff unsupported');
+  }
+ }
+ return byId
+}
+/** Source state is ordinary content; cues exclusively view-local annotations.
+ * resolveWrittenPitch(source, receivingCue) is required for linked notes so
+ * receiving written pitch is explicit and transposition never guessed.
+ */
+function projectCueModel(model,{resolveWrittenPitch}={}){
+ const byId=baseValidate(model),displayCues=[];
+ for(const raw of model.cues){
+  const c=copy(raw);
+  if(c.mode==='linked'){
+   if(typeof resolveWrittenPitch!=='function')reject('PROJECTION','Linked cue needs explicit receiving instrument pitch projection');
+   const source=byId.get(c.sourceRef.noteId);
+   const p=normalizeWrittenPitch(resolveWrittenPitch(freeze(copy(source)),freeze(copy(c))));
+   Object.assign(c,{start:time(source.start,'source start').toJSON(),duration:time(source.duration,'source duration',true).toJSON(),writtenPitch:p});
+  }else{c.start=time(c.start,'cue start').toJSON();c.duration=time(c.duration,'cue duration',true).toJSON();c.writtenPitch=normalizeWrittenPitch(c.writtenPitch)}
+  displayCues.push(c);
+ }
+ // Independent lists: source notes/rests/grace remain unchanged, and no
+ // cue object is EVER emitted into the four consumer lists.
+ const source=copy(model.events),performance=source.filter(e=>e.kind!=='rest');
+ return freeze({source,displayCues,performance:{score:copy(performance),daw:copy(performance),midi:copy(performance),wav:copy(performance)}})
+}
+/** Detach only by explicit user confirmation. Source edits happen elsewhere.
+ * Keep same cue ID and exact currently displayed note, no reconstruction.
+ */
+function detachCue(model,cueId,options={}){
+ if(options.confirmed!==true)reject('CONFIRM','Explicit detach confirmation required');
+ const p=projectCueModel(model,options),shown=p.displayCues.find(x=>x.id===cueId);
+ if(!shown||shown.mode!=='linked')reject('CUE_KIND','Linked cue not found');
+ const detached=copy(shown);delete detached.sourceRef;detached.mode='snapshot';
+ const next={events:copy(model.events),cues:model.cues.map(c=>c.id===cueId?detached:copy(c))};baseValidate(next);return freeze(next)
+}
+/** Copy display cue to separate receiving staff. For a link, caller must
+ * choose linked or snapshot explicitly; never copies to source notes.
+ * Imported XML snapshot is only reused within same staff/voice/position;
+ * transformed import needs an explicit export reconstruction adapter.
+ */
+function copyCue(model,cueId,dest,options={}){
+ const p=projectCueModel(model,options),raw=model.cues.find(c=>c.id===cueId),shown=p.displayCues.find(c=>c.id===cueId);
+ if(!raw||!['linked','snapshot'].includes(dest.mode)||raw.mode==='snapshot'&&dest.mode==='linked')reject('COPY','Explicit valid copy mode required');
+ if(raw.xml!==undefined)reject('COPY_XML','Imported snapshot raw XML requires a dedicated re-anchor adapter; do not silently strip metadata');
+ const c=copy(dest.mode==='linked'?raw:shown);Object.assign(c,{id:dest.id,partId:dest.partId,staff:dest.staff,voice:dest.voice,mode:dest.mode});if(c.mode==='snapshot'){delete c.sourceRef;if(dest.partId!==shown.partId||dest.staff!==shown.staff){if(typeof options.resolveCopiedWrittenPitch!=='function')reject('COPY_PITCH','Cross-part/staff snapshot requires explicit receiving written-pitch projection');c.writtenPitch=normalizeWrittenPitch(options.resolveCopiedWrittenPitch(freeze(copy(shown)),freeze(copy(dest))))}}
+ const next={events:copy(model.events),cues:[...copy(model.cues),c]};projectCueModel(next,options);return freeze(next)
+}
+
+return {CueError,reject,normalizeWrittenPitch,projectCueModel,detachCue,copyCue}})());Object.assign(api,(()=>{
+/** Read-only cue extraction from caller-owned MusicXML DOM. No source linking by matching pitch/time. */
+const {quarter,decimal,fromXMLUnits}=api;
+const {MeasureMap}=api;
+const {reject,normalizeWrittenPitch,projectCueModel}=api;
+const zero=quarter(0), children=(n,t)=>Array.from(n.children).filter(x=>!t||x.localName===t);
+const attr=(n,k)=>n.getAttribute(k),has=(n,k)=>n.hasAttribute(k);
+const freeze=x=>{if(x&&typeof x==='object'){for(const v of Object.values(x))freeze(v);Object.freeze(x)}return x};
+const safeID=x=>typeof x==='string'&&/^[A-Za-z0-9_.:%-]{1,256}$/.test(x);
+function one(n,t){const a=children(n,t);if(a.length>1)reject('XML_DUPLICATE','Duplicate '+t);return a[0]}
+const tx=(n,t)=>one(n,t)?.textContent;
+function units(n,div){if(!n||!div)reject('XML_TIME','Missing duration/divisions');return fromXMLUnits(n.textContent.trim(),div)}
+function pitch(n){const p=one(n,'pitch');if(!p||children(p).some(x=>!['step','alter','octave'].includes(x.localName)))reject('XML_PITCH','Only explicit written pitch cue supported');
+ const step=tx(p,'step'),octave=tx(p,'octave'),alter=tx(p,'alter');
+ if(!/^\d$/.test(octave??''))reject('XML_PITCH','Missing/invalid written octave');
+ return normalizeWrittenPitch({step,octave:+octave,alter:decimal(alter??'0').toJSON()});
+}
+function int(s,min,max){if(!/^\d+$/.test(s??'')||!Number.isSafeInteger(+s)||+s<min||+s>max)reject('XML_NUMBER','Invalid bounded integer');return +s}
+function noteIdentity(n){const voice=tx(n,'voice')?.trim()||'1',staff=int(tx(n,'staff')?.trim()||'1',1,64);if(!safeID(voice))reject('XML_VOICE','Unsupported voice identity');return {voice,staff}}
+function cueSig(c){return JSON.stringify([c.id,c.partId,c.staff,c.voice,c.start,c.duration,c.writtenPitch,c.label??null,c.text??null,c.chord??false]);}
+const clone=x=>JSON.parse(JSON.stringify(x));
+/** Exact normalized MeasureMap and safe DOMParser document required. Stable
+ * generated ID locators are initial import IDs only: persist in project;
+ * on source XML reorder, upstream ID mapping required. Existing explicit
+ * note ID is preserved. No matching/link guess from copied pitches.
+ */
+function readCueXML(document,measureMap,{serializeNote,resolveNoteId}={}){
+ const root=document?.documentElement;
+ if(!root||root.localName!=='score-partwise'||root.namespaceURI||document.querySelector('parsererror'))reject('XML_DOCUMENT','Expected valid unnamespaced partwise MusicXML');
+ if(typeof serializeNote!=='function')reject('XML_SERIALIZER','Caller must provide trusted XMLSerializer wrapper');
+ const mm=measureMap instanceof MeasureMap?measureMap:new MeasureMap(measureMap);
+ const parts=children(root,'part');if(!parts.length||parts.length>64)reject('XML_PART','Invalid part count');
+ const partIds=new Set(),ids=new Set(),cues=[],noteLocators=[],warnings=[];
+ // Ossia/alternate/cue staves are not the same as explicit cue notes. Refuse
+ // before ordinary importer could turn an alternate/ossia into audio.
+ for(const el of root.querySelectorAll('staff-details > staff-type')){
+  if(el.textContent.trim()!=='regular')reject('XML_OSSIA','Non-regular staff needs explicit independent view semantics; cannot assume playback',{type:el.textContent});
+ }
+ let labels=null;
+ for(const part of parts){
+  const partId=attr(part,'id');if(!safeID(partId)||partIds.has(partId))reject('XML_PART','Missing/duplicate part identity');partIds.add(partId);
+  const measures=children(part,'measure');if(measures.length!==mm.bars)reject('XML_MAP','Part measure count mismatch');
+  const currentLabels=measures.map(x=>attr(x,'number'));if(labels&&JSON.stringify(currentLabels)!==JSON.stringify(labels))reject('XML_MAP','Part measure labels conflict');labels=currentLabels;
+  let div=null;
+  for(let bar=0;bar<measures.length;bar++){
+   const m=measures[bar],span=mm.barLength(bar);let cursor=zero,prev=null,childIndex=-1;
+   for(const n of children(m)){
+    childIndex++;
+    if(n.localName==='attributes'){
+     const d=one(n,'divisions');if(d){if(!cursor.eq(0))reject('XML_TIME','Mid-measure divisions change unsupported');div=d.textContent.trim();if(fromXMLUnits('1',div).cmp(0)<=0)reject('XML_TIME','Bad divisions')}
+    }else if(['backup','forward'].includes(n.localName)){
+     const d=units(one(n,'duration'),div);if(d.cmp(0)<=0)reject('XML_TIME','Nonpositive cursor move');
+     cursor=n.localName==='backup'?cursor.sub(d):cursor.add(d);prev=null;
+     if(cursor.cmp(0)<0||cursor.cmp(span)>0)reject('XML_TIME','Cursor outside measure');
+    }else if(n.localName==='note'){
+     const c=one(n,'cue'),g=one(n,'grace'),ch=one(n,'chord'),loc={partId,bar,childIndex},ident=noteIdentity(n);
+     const supplied=attr(n,'id'),id=supplied??(resolveNoteId?resolveNoteId(loc):'xml:'+partId+':'+bar+':'+childIndex);
+     if(!safeID(id)||ids.has(id))reject('XML_ID','Missing or duplicate stable note identity',{id});ids.add(id);
+     const isCue=!!c,isGrace=!!g,isChord=!!ch,kind=isCue?'cue':isGrace?'grace':one(n,'rest')?'rest':'note';
+     if(isCue&&(isGrace||one(n,'rest')||one(n,'unpitched')||one(n,'tie')||n.querySelector('notations tied')||has(n,'time-only')||has(n,'attack')||has(n,'release')))reject('XML_CUE_UNSUPPORTED','Grace/rest/unpitched/conditional/tied/performance-override cue unsupported');
+     if(isCue&&(c.attributes.length||c.children.length||c.textContent.trim()))reject('XML_CUE_MALFORMED','Cue element must be empty');
+     if(isCue&&children(n).some(x=>!['cue','chord','pitch','duration','voice','type','dot','accidental','stem','staff','beam','lyric','notehead','notehead-text'].includes(x.localName)))reject('XML_CUE_UNSUPPORTED','Unsupported cue notation element');
+     const d=isGrace?zero:units(one(n,'duration'),div);
+     if(!isGrace&&d.cmp(0)<=0)reject('XML_TIME','Nonpositive note duration');
+     let at=cursor;
+     if(isChord){
+      if(!prev||prev.kind!==kind||prev.grace!==isGrace||prev.voice!==ident.voice||prev.staff!==ident.staff||d.cmp(prev.duration)>0)reject('XML_CHORD','Ambiguous chord principal/mixed cue and sounding chord');
+      at=prev.at;
+     }else{prev={kind,grace:isGrace,voice:ident.voice,staff:ident.staff,at,duration:d};cursor=cursor.add(d)}
+     if(at.add(d).cmp(span)>0||cursor.cmp(span)>0)reject('XML_TIME','Note exceeds actual measure span');
+     noteLocators.push({...loc,id,kind});
+     if(!isCue)continue;
+     // Keep exact note fragment (including written text/styles) as opaque
+     // source metadata. Never infer source from identical note in other part.
+     const raw=serializeNote(n);if(typeof raw!=='string'||raw.length>100000)reject('XML_SERIALIZER','Invalid serialized cue fragment');
+     const note={id,partId,...ident,kind:'cue',mode:'snapshot',sounding:false,start:mm.at(bar,at).toJSON(),duration:d.toJSON(),writtenPitch:pitch(n),chord:isChord,
+      text:children(n,'lyric').flatMap(l=>children(l,'text').map(t=>t.textContent)).join(' '),
+      xml:{...loc,offset:at.toJSON(),divisions:div,noteXML:raw}};
+     note.xml.signature=cueSig(note);cues.push(note);
+    }
+   }
+  }
+ }
+ // Any explicit cue in an unsupported context must not vanish.
+ if(root.querySelectorAll('cue').length!==cues.length)reject('XML_CUE_CONTEXT','Unclassified cue marker');
+ // Surrounding direction labels, other text and exact style belong to
+ // original XML/regular source parser. Do not assign arbitrary label.
+ if(cues.length)warnings.push('Imported cue snapshots are non-sounding and unlinked. Original labels/other direction text remain in source XML; no inferred source reference.');
+ projectCueModel({events:[],cues});
+ return freeze({cues,noteLocators,sourceLocators:noteLocators.filter(x=>x.kind!=='cue'),warnings});
+}
+/** Export semantic cue DTOs, with original fragment only if exact snapshot
+ * identity/position/pitch/text unchanged. Linked source-ref requires Sonata
+ * project metadata; MusicXML output is silent snapshot (explicit warning).
+ * Composer must render note order/backup/forward according to exact position.
+ */
+function exportCueDTOs(model,options={}){
+ const p=projectCueModel(model,options);
+ return freeze(p.displayCues.map(c=>{
+  const dto={id:c.id,partId:c.partId,staff:c.staff,voice:c.voice,kind:'cue',sounding:false,cue:true,start:c.start,duration:c.duration,writtenPitch:c.writtenPitch,chord:c.chord===true,text:c.text??'',label:c.label??'',mode:c.mode};
+  if(c.xml){
+   if(c.xml.signature!==cueSig(c))reject('XML_STALE','Edited imported cue cannot reuse old XML fragment');
+   if(typeof options.parseNote!=='function')reject('XML_PARSE','Trusted DOMParser wrapper required to validate imported XML fragment at export');
+   const doc=options.parseNote(c.xml.noteXML),n=doc?.documentElement;
+   if(!n||n.localName!=='note'||n.namespaceURI||doc.querySelector('parsererror')||!one(n,'cue')||one(n,'grace')||one(n,'rest')||one(n,'tie')||one(n,'unpitched')||n.querySelector('notations tied'))reject('XML_STALE','Original export fragment no longer a valid silent pitched cue');
+   const pch=pitch(n),ident=noteIdentity(n),d=units(one(n,'duration'),c.xml.divisions),txt=children(n,'lyric').flatMap(l=>children(l,'text').map(t=>t.textContent)).join(' ');
+   if(JSON.stringify(pch)!==JSON.stringify(c.writtenPitch)||ident.staff!==c.staff||ident.voice!==c.voice||!d.eq(c.duration)||txt!==(c.text??'')||!!one(n,'chord')!==!!c.chord||attr(n,'id')!==null&&attr(n,'id')!==c.id)reject('XML_STALE','Original fragment differs from current cue identity/content');
+   dto.original=clone(c.xml);
+  }
+  if(c.mode==='linked'){dto.warning='MusicXML contains a silent snapshot; stable dynamic source linkage is only in Sonata project metadata';dto.sourceRef=clone(c.sourceRef)}
+  return dto;
+ }));
+}
+
+return {readCueXML,exportCueDTOs}})());Object.assign(api,(()=>{
+/** Deterministic, pure repeat/navigation itinerary. No score mutation, UI,
+ * audio, or MusicXML parser. Uses the existing exact quarter-unit modules.
+ */
+const {Q,quarter,decimal,TempoMap}=api;
+const {MeasureMap,ScoreTimeline}=api;
+const ZERO=quarter(0), pair=x=>Q.from(x).toJSON();
+const MAX_VISITS=10000,MAX_ROUTES=128,MAX_REGIONS=64,MAX_PASSES=32,MAX_DEPTH=8;
+const ID=/^[A-Za-z0-9_.:-]{1,80}$/;
+const plain=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const compareText=(a,b)=>a<b?-1:a>b?1:0;
+const sortRegions=(a,b)=>a.start-b.start||b.end-a.end||compareText(a.id,b.id);
+class RepeatWalkError extends Error {
+ constructor(code,message,details={}){super(message);this.name='RepeatWalkError';this.code=code;this.details=details}
+}
+const fail=(code,message,details)=>{throw new RepeatWalkError(code,message,details)};
+function checkInt(x,min,max,code,label){
+ if(!Number.isSafeInteger(x)||x<min||x>max)fail(code,'Invalid '+label,{value:x,min,max});
+ return x;
+}
+function checkId(x,code,label){
+ if(typeof x!=='string'||!ID.test(x))fail(code,'Invalid '+label);
+ return x
+}
+function list(x,max,code){if(!Array.isArray(x)||x.length>max)fail(code,'Array absent or exceeds bound');return x}
+function freeze(x){if(x&&typeof x==='object'&&!Object.isFrozen(x)){for(const v of Object.values(x))freeze(v);Object.freeze(x)}return x}
+
+/** Normalize fully specified region tree (not a raw MusicXML barline parser).
+ * Region end is exclusive and includes ALL endings. Ending pass sets must
+ * partition 1..times; endings contiguous and common prefix nonempty.
+ */
+function onlyKeys(x,keys,code){if(Object.keys(x).some(k=>!keys.includes(k)))fail(code,'Unsupported or unknown semantic field')}
+function normalize(measureMap,input){
+ const count=measureMap.bars,ids=new Set(),regions=[];
+ for(const raw of list(input.repeats??[],MAX_REGIONS,'REGION_LIMIT')){
+  if(!plain(raw))fail('REGION','Malformed repeat region');
+  onlyKeys(raw,['id','start','end','times','endings','afterJump','afterJumpPass'],'REGION');
+  const id=checkId(raw.id,'REGION_ID','region ID');
+  if(ids.has(id))fail('REGION_ID','Duplicate repeat ID',{id});ids.add(id);
+  const start=checkInt(raw.start,0,count-1,'REGION_BOUNDS','repeat start'),end=checkInt(raw.end,start+1,count,'REGION_BOUNDS','repeat end'),times=checkInt(raw.times,2,MAX_PASSES,'PASS_LIMIT','repeat pass count');
+  if(raw.afterJump!==undefined&&typeof raw.afterJump!=='boolean')fail('AFTER_JUMP','afterJump requires explicit boolean',{id});
+  const endings=[],usedPasses=new Set(),endingIds=new Set();
+  for(const x of list(raw.endings??[],MAX_PASSES,'ENDING_LIMIT')){
+   if(!plain(x))fail('ENDING','Malformed ending',{id});
+   onlyKeys(x,['id','start','end','passes'],'ENDING');
+   const eid=checkId(x.id,'ENDING_ID','ending ID');
+   if(endingIds.has(eid))fail('ENDING_ID','Duplicate ending ID',{id,eid});endingIds.add(eid);
+   const from=checkInt(x.start,start+1,end-1,'ENDING_BOUNDS','ending start'),to=checkInt(x.end,from+1,end,'ENDING_BOUNDS','ending end');
+   const passes=list(x.passes,MAX_PASSES,'ENDING_PASSES').map(p=>checkInt(p,1,times,'ENDING_PASSES','ending pass'));
+   if(!passes.length)fail('ENDING_PASSES','Empty ending pass set',{id,eid});
+   for(const p of passes){if(usedPasses.has(p))fail('ENDING_OVERLAP','More than one ending for pass',{id,pass:p});usedPasses.add(p)}
+   endings.push({id:eid,start:from,end:to,passes:[...passes].sort((a,b)=>a-b)});
+  }
+  endings.sort((a,b)=>a.start-b.start);
+  if(endings.length){
+   if(usedPasses.size!==times)fail('ENDING_UNCOVERED','No ending for one or more passes',{id});
+   for(let i=1;i<endings.length;i++)if(endings[i-1].end!==endings[i].start)fail('ENDING_BOUNDS','Ending sequence must be contiguous and non-overlapping',{id});
+   if(endings.at(-1).end!==end)fail('ENDING_BOUNDS','Final ending boundary must equal region end',{id});
+  }
+  let afterJumpPass=null;
+  if(raw.afterJumpPass!==undefined){
+   if(raw.afterJump!==false||!endings.length)fail('AFTER_JUMP','afterJumpPass is only valid for a disabled post-jump repeat',{id});
+   afterJumpPass=checkInt(raw.afterJumpPass,1,times,'AFTER_JUMP','one post-jump ending pass');
+  }
+  // With endings and no repeated passage after navigation, do not choose a
+  // written ending by guess. Require explicit one-pass selection when needed.
+  regions.push({id,start,end,times,endings,commonEnd:endings[0]?.start??end,afterJump:raw.afterJump,afterJumpPass,parent:null});
+ }
+ regions.sort(sortRegions);
+ const chain=[];
+ for(const r of regions){
+  while(chain.length&&r.start>=chain.at(-1).end)chain.pop();
+  if(chain.length){
+   const parent=chain.at(-1);
+   if(r.end>parent.end||r.start===parent.start&&r.end===parent.end)fail('REGION_CROSSING','Crossing or identical repeat regions',{id:r.id,parent:parent.id});
+   r.parent=parent.id;
+   const segments=[{start:parent.start,end:parent.commonEnd},...parent.endings];
+   if(!segments.some(s=>r.start>=s.start&&r.end<=s.end))fail('REGION_CROSSES_ENDING','Nested repeat crosses a parent ending boundary',{id:r.id,parent:parent.id});
+  }
+  chain.push(r);
+  if(chain.length>MAX_DEPTH)fail('DEPTH_LIMIT','Repeat nesting is too deep');
+ }
+ const targetByKey=new Map();
+ for(const x of list(input.targets??[],MAX_ROUTES,'TARGET_LIMIT')){
+  if(!plain(x)||!['segno','coda'].includes(x.kind))fail('TARGET','Unknown target kind');
+  onlyKeys(x,['id','kind','at'],'TARGET');
+  const id=checkId(x.id,'TARGET_ID','target ID'),at=checkInt(x.at,0,count-1,'TARGET_BOUNDS','target bar');
+  const key=x.kind+'\0'+id;
+  if(targetByKey.has(key))fail('TARGET_AMBIGUOUS','Duplicate named route target',{kind:x.kind,id});
+  targetByKey.set(key,{kind:x.kind,id,at});
+ }
+ const routes=[],routeIds=new Set();
+ for(const x of list(input.routes??[],MAX_ROUTES,'ROUTE_LIMIT')){
+  if(!plain(x)||!['dc','ds','tocoda','fine'].includes(x.kind))fail('ROUTE','Unsupported route kind');
+  onlyKeys(x,['id','at','kind','target','once','visits','phase','mustExecute'],'ROUTE');
+  const id=checkId(x.id,'ROUTE_ID','route ID'),at=checkInt(x.at,1,count,'ROUTE_BOUNDS','exit boundary');
+  if(routeIds.has(id))fail('ROUTE_ID','Duplicate route ID',{id});routeIds.add(id);
+  let target=null;
+  if(x.kind==='dc'){
+   if(x.target!==undefined&&x.target!==0)fail('TARGET','D.C. target must be beginning',{id});target=0
+  }else if(x.kind==='ds'||x.kind==='tocoda'){
+   const type=x.kind==='ds'?'segno':'coda',name=checkId(x.target,'TARGET_ID','named route target');
+   const marker=targetByKey.get(type+'\0'+name);
+   if(!marker)fail('TARGET_MISSING','Unknown named route target',{id,kind:type,target:name});
+   target=marker.at;
+   if(x.kind==='ds'&&target>=at||x.kind==='tocoda'&&target<=at)
+    fail('TARGET_DIRECTION','Route target is in the wrong direction',{id,at,target});
+  }else if(x.target!==undefined)fail('TARGET','Fine has no jump target',{id});
+  if(target!==null&&regions.some(r=>target>r.start&&target<r.end))
+   fail('JUMP_INTO_REPEAT','Jump into interior of repeat requires explicit contextual semantics',{id,target});
+  const once=x.once===undefined?true:x.once;
+  if(typeof once!=='boolean')fail('ROUTE_ONCE','once must be boolean',{id});
+  const defaultVisits=x.kind==='tocoda'?[2]:x.kind==='fine'?null:[1];
+  let visits=x.visits===undefined?defaultVisits:list(x.visits,MAX_PASSES,'ROUTE_VISITS').map(p=>checkInt(p,1,MAX_VISITS,'ROUTE_VISITS','route occurrence'));
+  if(visits!==null){
+   if(!visits.length||new Set(visits).size!==visits.length)fail('ROUTE_VISITS','Empty or duplicate occurrence list',{id});
+   visits=[...visits].sort((a,b)=>a-b);
+   if(once&&visits.length>1)fail('ROUTE_ONCE','One-time route cannot request multiple occurrences',{id});
+  }else if(!once)fail('ROUTE_ONCE','Repeated route requires a finite explicit visit list',{id});
+  const mustExecute=x.mustExecute===undefined?true:x.mustExecute;
+  if(typeof mustExecute!=='boolean')fail('ROUTE_REQUIRED','mustExecute must be boolean',{id});
+  const phase=x.phase??(x.kind==='fine'||x.kind==='tocoda'?'after-navigation':'any');
+  if(!['any','normal','after-navigation','post-jump','coda'].includes(phase))fail('ROUTE_PHASE','Unknown route phase',{id});
+  routes.push({id,at,kind:x.kind,target,once,visits,phase,mustExecute,maxVisit:visits?.at(-1)??1});
+ }
+ routes.sort((a,b)=>a.at-b.at||compareText(a.id,b.id));
+ return {regions,routes}
+}
+function phaseMatches(required,phase){return required==='any'||required===phase||required==='after-navigation'&&phase!=='normal'}
+function repeatSnapshot(stack){
+ return stack.map(f=>({regionId:f.r.id,pass:f.pass,times:f.r.times,endingId:f.ending?.id??null,postJumpSinglePass:f.disabled}));
+}
+
+/** Input: {measureMap:MeasureMap OR exact MeasureMap constructor options,
+ * repeats, targets, routes}. All indices zero-based boundaries. No mutation.
+ * Output JSON-safe reduced rational quarter pairs + deterministic occurrence map.
+ */
+function planRepeatWalk(input,options={}){
+ if(!plain(input))fail('INPUT','Repeat walk input required');
+ const mm=input.measureMap instanceof MeasureMap?input.measureMap:new MeasureMap(input.measureMap);
+ const maxVisits=checkInt(options.maxVisits??MAX_VISITS,1,MAX_VISITS,'VISIT_LIMIT','visit bound');
+ const maxQuarter=Q.from(options.maxQuarters??100000);
+ if(maxQuarter.cmp(0)<=0||maxQuarter.cmp(100000)>0)fail('TIME_LIMIT','Invalid performed-time bound');
+ const {regions,routes}=normalize(mm,input),starts=new Map(),routeAt=new Map();
+ for(const r of regions){const a=starts.get(r.start)||[];a.push(r);starts.set(r.start,a)}
+ for(const r of routes){const a=routeAt.get(r.at)||[];a.push(r);routeAt.set(r.at,a)}
+ let pc=0,phase='normal',stack=[],play=ZERO,entry={kind:'start',routeId:null,routeOccurrence:null,regionId:null};
+ const routeCount=new Map(routes.map(x=>[x.id,0])),used=new Set(),executed=new Set(),routeExecutions=[],seen=new Set(),visits=[],barCount=new Array(mm.bars).fill(0),sourceVisitIndices=Array.from({length:mm.bars},()=>[]);
+ let termination=null;
+ function enterStarts(){
+  for(const r of starts.get(pc)||[]){
+   if(stack.some(f=>f.r.id===r.id))continue;
+   if(r.parent!==null&&!stack.some(f=>f.r.id===r.parent))fail('FRAME','Missing parent repeat frame',{regionId:r.id});
+   const post=phase!=='normal';
+   if(post&&r.afterJump===undefined)fail('AFTER_JUMP_UNSPECIFIED','Repeat behavior after navigation must be explicit',{regionId:r.id});
+   const disabled=post&&r.afterJump===false;
+   if(disabled&&r.endings.length&&r.afterJumpPass===null)fail('AFTER_JUMP_ENDING','Choose the post-navigation ending pass explicitly',{regionId:r.id});
+   stack.push({r,pass:disabled?(r.afterJumpPass??r.times):1,ending:null,disabled});
+  }
+ }
+ function stateKey(){
+  return JSON.stringify([pc,phase,stack.map(f=>[f.r.id,f.pass,f.ending?.id??null,f.disabled]),routes.map(r=>routeCount.get(r.id)),[...used].sort()]);
+ }
+ function structural(boundary){
+  // Determine and apply inner repeat transitions before any outer transitions;
+  // an inner backward jump leaves the enclosing repeat frame intact.
+  let at=boundary,changed=null;
+  while(stack.length){
+   const f=stack.at(-1),r=f.r;
+   if(r.endings.length&&!f.ending&&at===r.commonEnd){
+    f.ending=r.endings.find(e=>e.passes.includes(f.pass));
+    if(!f.ending)fail('FRAME','No mapped ending for active pass',{regionId:r.id,pass:f.pass});
+    if(f.ending.start!==at)return {target:f.ending.start,kind:'ending-skip',regionId:r.id};
+    // First selected ending begins at current boundary; enter its first bar.
+    break;
+   }
+   const end=r.endings.length?(f.ending?.end??-1):r.end;
+   if(at!==end)break;
+   if(!f.disabled&&f.pass<r.times){
+    f.pass++;f.ending=null;return {target:r.start,kind:'repeat-back',regionId:r.id}
+   }
+   stack.pop();
+   if(at!==r.end){
+    // A selected final one-pass ending may finish before the region's
+    // physically last written ending; skip the remaining endings.
+    at=r.end;changed={target:at,kind:'ending-exit',regionId:r.id};
+   }
+   // A parent whose selected ending/common section ends at this understood
+   // boundary can now finish in the same step. No skipped bars are emitted.
+  }
+  return changed||{target:at,kind:'linear',regionId:null};
+ }
+ function eligibleRoutes(boundary){
+  const found=[];
+  for(const r of routeAt.get(boundary)||[]){
+   // Saturate counters just above relevant cap, so cycle state cannot grow
+   // unbounded. Explicit occurrence N is counted on actual boundary traversal.
+   const n=Math.min(r.maxVisit+1,routeCount.get(r.id)+1);routeCount.set(r.id,n);
+   if(r.once&&used.has(r.id)||!phaseMatches(r.phase,phase)||r.visits!==null&&!r.visits.includes(n))continue;
+   found.push({...r,occurrence:n})
+  }
+  if(found.length>1)fail('ROUTE_AMBIGUOUS','Multiple navigation instructions eligible at one boundary',{boundary,ids:found.map(x=>x.id)});
+  return found[0]??null
+ }
+ while(pc<mm.bars){
+  if(pc<0||!Number.isInteger(pc))fail('FRAME','Invalid source program counter');
+  enterStarts();
+  const state=stateKey();if(seen.has(state))fail('CYCLE','Repeat/navigation state repeated',{bar:pc});seen.add(state);
+  if(visits.length>=maxVisits)fail('VISIT_LIMIT','Unfolded itinerary exceeds visit cap',{maxVisits});
+  const row=mm.row(pc),end=play.add(row.span);
+  if(end.cmp(maxQuarter)>0)fail('TIME_LIMIT','Unfolded itinerary exceeds quarter-duration cap');
+  sourceVisitIndices[pc].push(visits.length);
+  visits.push({index:visits.length,bar:pc,visit:++barCount[pc],sourceStart:pair(row.start),sourceEnd:pair(row.end),playStart:pair(play),playEnd:pair(end),meter:{components:[...row.meter.components],beatType:row.meter.beatType},entry:{...entry},phase,repeatFrames:repeatSnapshot(stack)});
+  play=end;
+  const boundary=pc+1,nav=eligibleRoutes(boundary),transition=structural(boundary);
+  if(nav&&transition.target!==boundary)
+   fail('ROUTE_REPEAT_CONFLICT','Navigation and repeat jump are simultaneous',{boundary,routeId:nav.id,regionId:transition.regionId});
+  if(nav){
+   if(nav.once)used.add(nav.id);
+   executed.add(nav.id);routeExecutions.push({routeId:nav.id,kind:nav.kind,occurrence:nav.occurrence,afterBar:pc,target:nav.target});
+   visits.at(-1).exit={kind:nav.kind,routeId:nav.id,routeOccurrence:nav.occurrence,regionId:null,target:nav.target};
+   if(nav.kind==='fine'){termination={kind:'fine',routeId:nav.id,at:boundary};break}
+   pc=nav.target;stack=[];phase=nav.kind==='tocoda'?'coda':'post-jump';
+   entry={kind:nav.kind,routeId:nav.id,routeOccurrence:nav.occurrence,regionId:null};
+  }else{
+   visits.at(-1).exit={kind:transition.kind,routeId:null,routeOccurrence:null,regionId:transition.regionId,target:transition.target};
+   pc=transition.target;entry={kind:transition.kind,routeId:null,routeOccurrence:null,regionId:transition.regionId}
+  }
+ }
+ if(!termination){
+  if(stack.length)fail('FRAME','Score ended with unfinished repeat frames');
+  termination={kind:'end',routeId:null,at:mm.bars}
+ }
+ // Required active directions must execute at least once. To represent a
+ // conditional instruction intentionally skipped by another route/ending,
+ // callers explicitly set mustExecute:false rather than silently drop it.
+ const missing=routes.find(r=>r.mustExecute&&!executed.has(r.id));
+ if(missing)fail('ROUTE_UNREACHED','Required navigation instruction never executed',{routeId:missing.id});
+
+ const result={version:1,sourceBars:mm.bars,visits,playEnd:pair(play),sourceVisitIndices,routeExecutions,termination};
+ return freeze(result);
+}
+/** Exact performed tick→source visit. Half-open intervals; final endpoint
+ * returns null (explicit end of performance rather than guessed last note). */
+function occurrenceAt(walk,at){
+ const target=Q.from(at);if(target.cmp(0)<0||target.cmp(walk.playEnd)>0)fail('LOOKUP_BOUNDS','Performed time outside itinerary');
+ if(target.eq(walk.playEnd))return null;
+ let lo=0,hi=walk.visits.length;
+ while(hi-lo>1){const mid=(lo+hi)>>1;if(Q.from(walk.visits[mid].playStart).cmp(target)<=0)lo=mid;else hi=mid}
+ const v=walk.visits[lo],offset=target.sub(v.playStart);
+ return freeze({index:v.index,bar:v.bar,visit:v.visit,offset:pair(offset),sourceAt:pair(Q.from(v.sourceStart).add(offset))});
+}
+
+/** Exact conductor adapter. Required explicit policy, no claim of external
+ * standard. Source ScoreTimeline uses existing rational tempo integration.
+ * - written-position: reset to source written tempo at every discontinuity,
+ *   matching established I49 implementation.
+ * - backward-restore-forward-carry: backward jump restores written tempo;
+ *   forward skipped ending/Coda carries last actually performed tempo unless
+ *   a tempo mark at target overrides it. Explicit policy from audit oracle.
+ */
+function buildRepeatTempoPlan(walk,sourceTimeline,{policy}={}){
+ if(!(sourceTimeline instanceof ScoreTimeline))fail('TEMPO_SOURCE','Exact ScoreTimeline required');
+ if(!['written-position','backward-restore-forward-carry'].includes(policy))fail('TEMPO_POLICY','Choose explicit repeat tempo policy');
+ if(walk.sourceBars!==sourceTimeline.measureMap.bars)fail('TEMPO_SOURCE','Itinerary and source measures differ');
+ const sm=sourceTimeline.measureMap,sourcePoints=sourceTimeline.tempo.points;
+ function writtenBpm(at){
+  let lo=0,hi=sourcePoints.length;
+  while(hi-lo>1){let mid=(lo+hi)>>1;if(sourcePoints[mid].at.cmp(at)<=0)lo=mid;else hi=mid}
+  return sourcePoints[lo].bpm
+ }
+ const changes=[];let current=sourceTimeline.initialBpm,previous=null,expectedPlay=ZERO;
+ function setTempo(at,bpm){
+  bpm=Q.from(bpm);
+  if(changes.length&&changes.at(-1).at.eq(at)){changes[changes.length-1]={at,bpm};current=bpm;return}
+  if(!current.eq(bpm)||!changes.length&&at.eq(0))changes.push({at,bpm});
+  current=bpm;
+ }
+ for(const v of walk.visits){
+  const start=Q.from(v.sourceStart),end=Q.from(v.sourceEnd),play=Q.from(v.playStart),row=sm.row(v.bar);
+  if(!start.eq(row.start)||!end.eq(row.end)||!play.eq(expectedPlay)||!Q.from(v.playEnd).eq(play.add(row.span)))fail('TEMPO_SOURCE','Itinerary source/play anchors disagree with measure map');
+  const discontinuous=previous!==null&&!start.eq(previous),backward=previous!==null&&start.cmp(previous)<0;
+  if(previous===null||discontinuous&&(policy==='written-position'||backward))setTempo(play,writtenBpm(start));
+  // Explicit authored tempo marks within each actually played bar, including
+  // target start, always take precedence over restored/carried state.
+  const all=sourceTimeline.entries;let first=0,last=all.length;
+  while(first<last){const mid=(first+last)>>1;if(all[mid].at.cmp(start)<0)first=mid+1;else last=mid}
+  for(let i=first;i<all.length&&all[i].at.cmp(end)<0;i++){
+   const e=all[i];
+   setTempo(play.add(e.at.sub(start)),e.bpm)
+  }
+  previous=end;expectedPlay=Q.from(v.playEnd);
+ }
+ if(!expectedPlay.eq(walk.playEnd))fail('TEMPO_SOURCE','Itinerary end disagrees');
+ if(changes.length>4096)fail('TEMPO_LIMIT','Unfolded tempo map exceeds existing exact integration cap');
+ const tempoMap=new TempoMap(sourceTimeline.initialBpm,changes);
+ const end=Q.from(walk.playEnd);
+ return Object.freeze({policy,tempoMap,points:freeze(tempoMap.points.map(x=>({at:pair(x.at),bpm:pair(x.bpm),seconds:pair(x.seconds)}))),endSeconds:pair(tempoMap.secondsAt(end))});
+}
+
+return {RepeatWalkError,planRepeatWalk,occurrenceAt,buildRepeatTempoPlan}})());Object.assign(api,(()=>{
+/** Strict boundary MusicXML route adapter. No source DOM or note mutation. */
+const {quarter,fromXMLUnits}=api;
+const {MeasureMap}=api;
+const {planRepeatWalk}=api;
+const zero=quarter(0), children=(n,t)=>Array.from(n.children).filter(x=>!t||x.localName===t);
+const attr=(n,k)=>n.getAttribute(k),has=(n,k)=>n.hasAttribute(k);
+const active=['dacapo','dalsegno','fine','tocoda','segno','coda','forward-repeat'];
+const freeze=x=>{if(x&&typeof x==='object'){for(const v of Object.values(x))freeze(v);Object.freeze(x)}return x};
+class RepeatXmlError extends Error{constructor(code,msg,details={}){super(msg);this.name='RepeatXmlError';this.code=code;this.details=details}}
+const fail=(code,msg,details)=>{throw new RepeatXmlError(code,msg,details)};
+function one(n,t){const a=children(n,t);if(a.length>1)fail('DUPLICATE','Duplicate '+t);return a[0]}
+function units(n,div){if(!n||!div)fail('POSITION','Missing exact duration/divisions');return fromXMLUnits(n.textContent.trim(),div)}
+function int(s,min,max){if(!/^\d+$/.test(s??'')||!Number.isSafeInteger(+s)||+s<min||+s>max)fail('NUMBER','Invalid bounded integer',{value:s});return +s}
+function passes(s){const a=(s??'').split(',').map(p=>int(p.trim(),1,32));if(new Set(a).size!==a.length||a.some((p,i)=>i&&p<a[i-1]))fail('ENDING','Invalid ordered ending pass set');return a}
+function yesno(s){if(!['yes','no'].includes(s))fail('ATTRIBUTE','Invalid yes/no');return s==='yes'}
+function attrs(n,keys){return Object.fromEntries(keys.filter(k=>has(n,k)).map(k=>[k,attr(n,k)]))}
+function noUnknown(n,known){for(const a of Array.from(n.attributes))if(!known.includes(a.name))fail('ATTRIBUTE','Unsupported '+n.localName+' attribute',{attribute:a.name})}
+function name(s){if(!/^[A-Za-z0-9_.:-]{1,80}$/.test(s??''))fail('TARGET','Unsupported/missing named target');return s}
+function readPart(part,mm){
+ const measures=children(part,'measure'),markers=[],guides=[],visited=new Set();let div=null;
+ if(measures.length!==mm.bars)fail('MEASURE_MAP','Score part and normalized measure count differ');
+ function mark(x){if(markers.length>=1024)fail('LIMIT','Too many route markers');markers.push(x)}
+ for(let bar=0;bar<measures.length;bar++){
+  const m=measures[bar],span=mm.barLength(bar);let cursor=zero,max=zero;
+  const routeSound=(s,direction)=>{
+   const keys=active.filter(k=>has(s,k));if(!keys.length)return;
+   visited.add(s);
+   if(keys.length!==1||keys[0]==='forward-repeat')fail('SOUND','Conflicting or unsupported navigation attributes',{bar,keys});
+   if(has(s,'time-only'))fail('TIME_ONLY','Repeat-local time-only not representable as global visit number');
+   const k=keys[0],value=attr(s,k),target=k==='segno'||k==='coda';
+   if(has(s,'divisions')&&(!div||!fromXMLUnits('1',attr(s,'divisions')).eq(fromXMLUnits('1',div))))fail('POSITION','Sound-specific divisions disagree with normalized cursor');
+   if(k==='dacapo'||k==='fine'){if(value!=='yes')fail('SOUND','Only explicit yes D.C./Fine supported; numeric Fine unsupported',{bar,k})}
+   else name(value);
+   let pos=cursor;
+   const own=one(s,'offset'),outer=direction&&one(direction,'offset');
+   if(own){if(has(own,'sound')&&attr(own,'sound')!=='yes')fail('OFFSET','Ambiguous sound offset');pos=pos.add(units(own,div))}
+   else if(outer){if(has(outer,'sound'))yesno(attr(outer,'sound'));if(attr(outer,'sound')==='yes')pos=pos.add(units(outer,div))}
+   const expected=target?zero:span;
+   if(!pos.eq(expected))fail('POSITION','Navigation must be on exact supported measure boundary',{bar,k,position:pos.toJSON(),expected:expected.toJSON()});
+   if(direction&&(one(direction,'voice')||one(direction,'staff')&&one(direction,'staff').textContent.trim()!=='1'))fail('STAFF','Voice-specific/non-first-staff navigation ambiguous');
+   mark({type:'sound',bar,offset:pos.toJSON(),cursor:cursor.toJSON(),sourceChildIndex:children(m).indexOf(direction||s),at:bar+(target?0:1),attributes:{[k]:value}});
+  };
+  for(const n of children(m)){
+   const t=n.localName;
+   if(t==='attributes'){
+    const d=one(n,'divisions');if(d){if(!cursor.eq(0))fail('POSITION','Mid-measure divisions change unsupported');div=d.textContent.trim();if(fromXMLUnits('1',div).cmp(0)<=0)fail('POSITION','Bad divisions')}
+   }else if(t==='note'||t==='backup'||t==='forward'){
+    const chord=t==='note'&&one(n,'chord'),grace=t==='note'&&one(n,'grace');
+    if(!grace&&!chord){const delta=units(one(n,'duration'),div);if(delta.cmp(0)<=0)fail('POSITION','Nonpositive duration');cursor=t==='backup'?cursor.sub(delta):cursor.add(delta);if(cursor.cmp(0)<0||cursor.cmp(span)>0)fail('POSITION','Cursor beyond normalized measure',{bar});if(cursor.cmp(max)>0)max=cursor}
+   }else if(t==='barline'){
+    const rep=one(n,'repeat'),end=one(n,'ending');if(has(n,'segno')||has(n,'coda')||one(n,'segno')||one(n,'coda'))fail('BARLINE','Barline route targets unsupported');if(!rep&&!end)continue;
+    const side=attr(n,'location')||'right';if(!['left','right'].includes(side))fail('POSITION','Mid-measure repeat/ending unsupported',{bar});
+    if(has(n,'segno')||has(n,'coda')||one(n,'segno')||one(n,'coda'))fail('BARLINE','Barline route targets unsupported');
+    const at=bar+(side==='right'?1:0);
+    if(end){visited.add(end);const type=attr(end,'type'),numbers=passes(attr(end,'number'));
+     if(type==='start'&&side!=='left'||['stop','discontinue'].includes(type)&&side!=='right'||!['start','stop','discontinue'].includes(type))fail('ENDING','Unsupported ending boundary');
+     // Preserve arbitrary visual attributes in original DOM; active DTO only.
+     mark({type:'ending',bar,side,at,sourceChildIndex:children(m).indexOf(n),attributes:{type,number:numbers.join(',')},text:end.textContent});
+    }
+    if(rep){visited.add(rep);noUnknown(rep,['direction','times','after-jump','winged']);const direction=attr(rep,'direction');
+     if(direction==='forward'&&side!=='left'||direction==='backward'&&side!=='right'||!['forward','backward'].includes(direction))fail('REPEAT','Unsupported repeat boundary');
+     if(direction==='forward'&&(has(rep,'times')||has(rep,'after-jump')))fail('REPEAT','Forward marker with backward-only attribute');
+     if(has(rep,'times'))int(attr(rep,'times'),2,32);if(has(rep,'after-jump'))yesno(attr(rep,'after-jump'));
+     mark({type:'repeat',bar,side,at,sourceChildIndex:children(m).indexOf(n),attributes:attrs(rep,['direction','times','after-jump','winged'])});
+    }
+   }else if(t==='sound')routeSound(n,null);
+   else if(t==='direction'){
+    const s=one(n,'sound');if(s)routeSound(s,n);
+    for(const dt of children(n,'direction-type'))for(const v of children(dt)){
+     if(['segno','coda'].includes(v.localName)||v.localName==='words'&&/(?:\b(?:D\.?\s*[CS]\.?|da capo|dal segno|fine|coda|segno)\b)/i.test(v.textContent)){
+      if(!s||!active.some(k=>has(s,k)))guides.push({bar,offset:cursor.toJSON(),kind:v.localName,text:v.textContent,warning:'Visual navigation guide without active sound semantics'});
+     }
+    }
+   }
+  }
+ }
+ for(const v of Array.from(part.querySelectorAll('repeat,ending,sound'))){
+  if(v.localName==='sound'&&!active.some(k=>has(v,k)))continue;
+  if(!visited.has(v))fail('CONTEXT','Unsupported marker location');
+ }
+ if(markers.length){
+  for(const v of Array.from(part.querySelectorAll('[time-only]')))fail('TIME_ONLY','Conditional note/tie/sound semantics require independent repeat-aware event layer',{element:v.localName});
+ }
+ // Stable exact signature; duplicates within a part are ambiguous.
+ const semantic=x=>JSON.stringify([x.type,x.at,Object.fromEntries(Object.entries(x.attributes).filter(([k])=>k!=='winged'))]);
+ const unique=new Set();
+ for(const x of markers){const k=semantic(x);if(unique.has(k))fail('DUPLICATE','Duplicate same-part semantic marker');unique.add(k)}
+ return {markers,guides,labels:measures.map(x=>attr(x,'number')),signature:[...unique].join('\n')};
+}
+function build(markers){
+ const repeats=[],stack=[],targets=[],routes=[];let serial=0;
+ for(let i=0;i<markers.length;i++){
+  const x=markers[i],a=x.attributes;
+  if(x.type==='sound'){
+   const [k,v]=Object.entries(a)[0];
+   if(['segno','coda'].includes(k))targets.push({kind:k,id:v,at:x.at});
+   else{const kind={dacapo:'dc',dalsegno:'ds',tocoda:'tocoda',fine:'fine'}[k];routes.push({id:'route'+(routes.length+1),kind,at:x.at,...(['ds','tocoda'].includes(kind)?{target:v}:{})})}
+  }else if(x.type==='repeat'&&a.direction==='forward'){
+   stack.push({id:'repeat'+(++serial),start:x.at,endings:[],active:null,pending:false,times:null,afterJump:undefined});
+  }else if(x.type==='ending'&&a.type==='start'){
+   const r=stack.at(-1);if(!r||r.active||r.pending&&r.endings.at(-1).end!==x.at||r.endings.length&&!r.pending)fail('ENDING','Ambiguous nested/noncontiguous ending start');
+   r.pending=false;r.active={id:'ending'+(r.endings.length+1),start:x.at,passes:passes(a.number)};
+  }else if(x.type==='ending'){
+   const r=stack.at(-1);if(!r?.active||r.active.passes.join(',')!==a.number||x.at<=r.active.start)fail('ENDING','Unmatched ending close');
+   r.active.end=x.at;r.endings.push(r.active);r.active=null;r.pending=true;
+   const next=markers.slice(i+1).find(y=>y.type!=='sound');
+   if(!(next?.type==='repeat'&&next.at===x.at&&next.attributes.direction==='backward')){
+    if(!r.endings.slice(0,-1).length)fail('ENDING','Ending set lacks a backward pass');
+    finish(r,x.at);stack.pop();
+   }
+   // Final vs intermediate resolved by next structural marker, below.
+  }else if(x.type==='repeat'&&a.direction==='backward'){
+   const r=stack.at(-1);if(!r||r.active)fail('REPEAT','Unmatched backward repeat / ending still open');
+   if(r.pending){
+    if(r.pending!==true)fail('ENDING','Multiple backward markers');
+    if(r.endings.at(-1).end!==x.at||a.times!==undefined||a['after-jump']!==undefined)fail('ENDING','Unsupported backward attributes inside ending');
+    r.pending='back';continue;
+   }
+   if(r.endings.length)fail('ENDING','Expected explicit final ending');
+   r.times=a.times===undefined?2:int(a.times,2,32);r.afterJump=a['after-jump']===undefined?undefined:yesno(a['after-jump']);
+   finish(r,x.at);stack.pop();
+  }
+  // Closing an ending without a backward sign is final, but wait until
+  // next structural marker; sound directions don't affect boundary pairing.
+ }
+ if(stack.length)fail('REPEAT','Unclosed repeat or ending');
+ return {repeats,targets,routes};
+ function finish(r,end){if(r.endings.length){const final=r.endings.at(-1),max=Math.max(...r.endings.flatMap(e=>e.passes));if(!final.passes.includes(max)||final.passes.some(p=>p!==max))fail('ENDING','Final ending must be last pass only; other semantics unsupported')}repeats.push({id:r.id,start:r.start,end,times:r.times??Math.max(...r.endings.flatMap(e=>e.passes)),...(r.endings.length?{endings:r.endings}:{}),...(r.afterJump!==undefined?{afterJump:r.afterJump}:{})})}
+}
+
+/** Document from caller's safe DOMParser, exact normalized authored MeasureMap.
+ * All parts must align by measure labels/count. One unique nonempty route
+ * stream or completely identical copies accepted; partial disagreements reject.
+ */
+function readRepeatXML(document,measureMap){
+ const root=document?.documentElement;
+ if(!root||root.localName!=='score-partwise'||document.querySelector('parsererror')||root.namespaceURI)fail('DOCUMENT','Expected unnamespaced valid score-partwise MusicXML');
+ const mm=measureMap instanceof MeasureMap?measureMap:new MeasureMap(measureMap);
+ const parts=children(root,'part');if(!parts.length||parts.length>64)fail('PART','Invalid part count');
+ const ids=parts.map(p=>attr(p,'id'));if(ids.some(x=>!x)||new Set(ids).size!==ids.length)fail('PART','Missing/duplicate part identity');
+ const scanned=parts.map(p=>readPart(p,mm));
+ const canonical=scanned.find(x=>x.markers.length)||scanned[0];
+ for(const p of scanned){
+  if(JSON.stringify(p.labels)!==JSON.stringify(canonical.labels))fail('PART_ALIGNMENT','Part measure labels differ');
+  if(p.markers.length&&p.signature!==canonical.signature)fail('PART_CONFLICT','Parts have incompatible or incomplete navigation markers');
+ }
+ if(canonical.markers.length&&parts.some(p=>p.querySelector('[time-only]')))fail('TIME_ONLY','Conditional playback in another part unsupported');
+ const manifest={measureMap:mm.toJSON(),...build(canonical.markers)};
+ // No output if any route/model/target/itinerary is not safely executable.
+ const itinerary=planRepeatWalk(manifest);
+ return freeze({manifest,itinerary,markerDTOs:canonical.markers,guides:scanned.flatMap((p,i)=>p.guides.map(g=>({...g,partId:ids[i]}))),authorityPartId:ids[scanned.indexOf(canonical)],partMarkerDTOs:scanned.map((p,i)=>({partId:ids[i],markers:p.markers}))});
+}
+/** Exact validated semantic marker DTOs for an unchanged imported stream.
+ * Not writer of arbitrary edited manifests. Caller must merge into the
+ * original barlines/directions at same locations, preserving other attrs,
+ * notation text, offsets, tempo and other source children independently.
+ */
+function exportRepeatMarkerDTOs(document,measureMap){
+ return readRepeatXML(document,measureMap).partMarkerDTOs;
+}
+
+return {RepeatXmlError,readRepeatXML,exportRepeatMarkerDTOs}})());return api})();
 const tieAPI45=(()=>{const graph=(()=>{
 /** Pure Score tie graph: independent reference module, no DOM/DAW side effects.
  * Integer PPQ480 canonical positions; track.scoreTiesI42 [{from,to}].
@@ -3615,20 +4280,40 @@ function timeline50(doc){
  changes.sort((a,b)=>a.at.cmp(b.at));
  const clock=new TempoMap(120,changes),tempo=changes[0]?.at.eq(0)?+changes[0].bpm:120;
  if(!Number.isInteger(tempo))refuse('начальный темп должен быть целым');
- const {model}=readTupletXML(doc,map,{serializeNode:serialize49}),notes=all(doc,'measure > note');
- if((!model.groups.length&&!transposeMap)||notes.length!==model.events.length||notes.length>256)refuse('проверьте группы и число нот');
+ const hasCue=[...doc.getElementsByTagName('*')].some(n=>n.localName==='cue');
+ // Cue snapshots are validated from the untouched authored DOM. A temporary
+ // timing-only DOM removes cue tags, never the persisted XML.
+ let cueById=new Map(),notationDoc=doc;
+ if(hasCue){
+  if(doc.doctype||[...doc.getElementsByTagName('*')].some(n=>n.namespaceURI)||parts.length!==1||
+    doc.querySelector('backup,forward,chord,staff-details,multiple-rest,transpose,segno,coda,repeat,ending')||
+    all(doc,'sound').some(n=>[...n.attributes].some(a=>a.name!=='tempo')))refuse('cue: только один линейный голос без транспозиции или переходов');
+  const cueData=exact48.readCueXML(doc,map,{serializeNote:serialize49});
+  cueById=new Map(cueData.cues.map(c=>[c.id,c]));
+  if(!cueById.size)refuse('cue: нет проверенного тихого снимка');
+  notationDoc=doc.cloneNode(true);
+  notationDoc.querySelectorAll('cue').forEach(n=>n.remove());
+ }
+ const {model}=readTupletXML(notationDoc,map,{serializeNode:serialize49}),notes=all(doc,'measure > note');
+ if(hasCue&&(new Set(model.events.map(e=>JSON.stringify([e.partId,e.staff,e.voice]))).size!==1||
+  model.events.some(e=>e.staff!==1)||model.events.some(e=>cueById.has(e.id)&&(e.chordOf||e.timeModification||model.membership.find(m=>m.id===e.id)?.groupIds.length))))refuse('cue: неоднозначная группа или голос');
+
+ if((!model.groups.length&&!transposeMap&&!hasCue)||notes.length!==model.events.length||notes.length>256)refuse('проверьте группы и число нот');
  if(model.groups.some(g=>model.events.find(e=>e.id===g.startId).bar!==model.events.find(e=>e.id===g.endId).bar))refuse('группа через тактовую черту');
  const items=model.events.map((e,i)=>{
   const n=notes[i],pitch=n.querySelector('pitch'),start=Q.from(e.start);
   const m=pitch?12*(1+Number(pitch.querySelector('octave').textContent))+({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[pitch.querySelector('step').textContent]:null;
   if(m!==null&&(!Number.isInteger(m)||m<48||m>84))refuse('диапазон C3–C6');
-  let canonical=m;
+  const cue=cueById.get(e.id);
+  if(cue&&(!e.written||m===null||!Q.from(cue.start).eq(e.start)||!Q.from(cue.duration).eq(e.duration)))refuse('cue: неподтверждённая высота или время');
+  let canonical=cue?null:m;
   if(transposeMap&&pitch){
    if(!e.written||!e.pitch)refuse('нужна явная записанная длительность и высота');
    canonical=exact48.canonicalizeWrittenDTO({id:e.id,partId:e.partId,staffNumber:e.staff,measureIndex:e.bar,spelling:e.pitch,midi:m},transposeMap).midi;
   }
-  return {partId:e.partId,m:canonical,...(transposeMap?{writtenMidi:m}:{}),at:clock.toSecondsNumber(start),end:clock.toSecondsNumber(start.add(Q.from(e.duration))),lane:[e.partId,e.staff,e.voice].join(' · '),lyric:all(n,'lyric text').map(t=>t.textContent).join(' / ')}
+  return {partId:e.partId,m:canonical,...(transposeMap||cue?{writtenMidi:m}:{}),...(cue?{cue:true,cueSnapshot:cue}:{}),at:clock.toSecondsNumber(start),end:clock.toSecondsNumber(start.add(Q.from(e.duration))),lane:[e.partId,e.staff,e.voice].join(' · '),lyric:all(n,'lyric text').map(t=>t.textContent).join(' / ')}
  });
+ if(hasCue&&!items.some(n=>n.m!==null))refuse('cue: нужна хотя бы одна звучащая нота');
  if(clock.toSecondsNumber(map.end)>120)refuse('длина больше двух минут');
  let graph;
  try{graph=graph51(model,items,notes,clock)}catch(e){refuse('связующая лига: '+e.message)}
@@ -3674,6 +4359,7 @@ function move49(step,delta=0){
  selected=model.events[i].id;
  if(delta){
   if(study49(p).graph.edges.some(edge=>edge.includes(i)))return toast('Сначала снимите связующую лигу');
+  if(study49(p).items[i].cue)return toast('Cue · тихий снимок, редактирование не поддерживается');
   if(model.events[i].kind==='rest')return toast('Выбрана пауза');
   if(typeof x.template!=="string"||x.template.length>524288)blocked49();
  const doc=doc49(x.template),n=doc.querySelectorAll('note')[i].querySelector('pitch'),s=n.querySelector('step'),o=n.querySelector('octave'),names='CDEFGAB';
@@ -3692,9 +4378,10 @@ function move49(step,delta=0){
 function render49(){
  $("undo").disabled=!past.length;$("redo").disabled=!future.length;
  const svg=$('score'),analysis=study49(p),{items,model,meters,transposeMap}=analysis;
- const lanes=[...new Set(items.map(n=>n.lane))],row=300,system=row*lanes.length;
- const slots=meters.map((_,bar)=>[...new Set(model.events.filter(e=>e.bar===bar).map(e=>e.start.join('/')))].sort((a,b)=>exact48.Q.from(a.split('/')).cmp(exact48.Q.from(b.split('/')))));
- const plan58=multibarPlan58(p,analysis,lanes),span58=bar=>plan58.spans[plan58.lookup[bar].span],row58=bar=>plan58.lookup[bar].row;
+ const allLanes=[...new Set(items.map(n=>n.lane))],lanes=[...new Set(items.filter((n,i)=>visibleExactEventCR01(model.events[i])).map(n=>n.lane))],row=300,system=row*lanes.length,localLayout=exactPartSettingsCR01();
+ svg.setAttribute('data-exact-layout-scale',String(localLayout.scale));
+ const slots=meters.map((_,bar)=>[...new Set(model.events.filter(e=>e.bar===bar&&visibleExactEventCR01(e)).map(e=>e.start.join('/')))].sort((a,b)=>exact48.Q.from(a.split('/')).cmp(exact48.Q.from(b.split('/')))));
+ const plan58=multibarPlan58(p,analysis,allLanes),span58=bar=>plan58.spans[plan58.lookup[bar].span],row58=bar=>plan58.lookup[bar].row;
  const w=Math.max(740,...slots.map(a=>a.length*68+160)),h=system*plan58.rows.length;
  svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('width',w);svg.setAttribute('height',h);
  const draw=(tag,a,v)=>svg.append(el(tag,a,v));
@@ -3708,38 +4395,40 @@ function render49(){
   for(let k=0;k<5;k++)line(18,y+140+10*k,w-12,y+140+10*k);
   const event=model.events[items.findIndex(i=>i.lane===lane)];
   const chrom=transposeMap?.staff(event.partId,bar,event.staff).transpose.chromatic;
-  text(20,y+32,'№ '+(bar+1)+(span.count>1?'–'+span.last:'')+' · '+lane+(transposeMap?' · записано / звучит '+(chrom===-2?'B♭ (−2)':chrom===-7?'F (−7)':'C') :''));text(24,y+164,'𝄞 '+meter);line(w-12,y+140,w-12,y+180)
+  text(20,y+32,'№ '+(bar+1)+(span.count>1?'–'+span.last:'')+' · '+lane+(transposeMap?' · записано / звучит '+(chrom===-2?'B♭ (−2)':chrom===-7?'F (−7)':'C') :''));text(24,y+164,'𝄞 '+meter);if(analysis.repeat61){const r=analysis.repeat61.manifest.repeats[0];if(bar===r.start)text(24,y+110,'|:');if(bar===r.end-1)text(w-46,y+110,':| ×2')}line(w-12,y+140,w-12,y+180)
   if(span.count>1){const group=el('g',{'data-multibar58':String(bar),'data-allow49':'1',role:'button',tabindex:'0','aria-label':'Развернуть такты '+(bar+1)+'–'+span.last+', '+span.count+' пауз',style:'cursor:pointer'});group.append(el('rect',{x:130,y:y+94,width:w-156,height:124,fill:'transparent'}));group.append(el('path',{d:'M'+(w*.29)+' '+(y+152)+' V'+(y+168)+' H'+(w*.78)+' V'+(y+152)+' M'+(w*.29)+' '+(y+160)+' H'+(w*.78),stroke:'#222','stroke-width':6,fill:'none'}));group.append(el('text',{x:w*.535,y:y+125,'text-anchor':'middle',fill:'#222','font-size':24,'font-weight':'bold'},String(span.count)));group.onclick=()=>expandMultibar58(bar);svg.append(group)}
  }));
  model.groups.forEach(g=>{
-  const i=model.events.findIndex(e=>e.id===g.startId),a=at(i),b=at(model.events.findIndex(e=>e.id===g.endId)),y=top(i)+(g.parentId?67:34);
+  const i=model.events.findIndex(e=>e.id===g.startId);if(!visibleExactEventCR01(model.events[i]))return;const a=at(i),b=at(model.events.findIndex(e=>e.id===g.endId)),y=top(i)+(g.parentId?67:34);
   line(a,y,b,y);line(a,y,a,y+6);line(b,y,b,y+6);text((a+b)/2-12,y-4,g.actual+':'+g.normal)
  });
  const active=index49(),ys=[];
- items.forEach(({m:concert,writtenMidi,lyric},i)=>{
+ items.forEach(({m:concert,writtenMidi,lyric,cue},i)=>{
   const m=writtenMidi===undefined?concert:writtenMidi;
-  const e=model.events[i];if(span58(e.bar).count>1)return;const x=at(i),dy=top(i),color=i===active?'#126bd7':'#222';
-  if(!e.chordOf){
+  const e=model.events[i];if(!visibleExactEventCR01(e)||span58(e.bar).count>1)return;const x=at(i),dy=top(i),color=i===active?'#126bd7':'#222';
+  if(!e.chordOf&&localLayout.durations){
    text(x-16,dy+251,(e.written?.type||'rest')+'.'.repeat(e.written?.dots||0));text(x-16,dy+274,e.duration.join('/'))
   }
-  if(lyric)text(x-14,dy+227,lyric);
+  if(lyric&&localLayout.lyrics)text(x-14,dy+227,lyric);
   if(m===null){
    const rest=el('text',{x,y:dy+166,fill:color,'data-exact49':e.id},'пауза');
-   rest.onclick=()=>move49(i-index49());svg.append(rest);return
+   rest.onclick=()=>selectExactEventCR01(i);svg.append(rest);return
   }
   const y=dy+180-(7*Math.floor(m/12)+[0,0,1,1,2,3,3,4,4,5,5,6][m%12]-37)*5;
   ys[i]=y+7;
   for(let j=dy+190;j<=y;j+=10)line(x-10,j,x+10,j);
   for(let j=dy+130;j>=y;j-=10)line(x-10,j,x+10,j);
-  const head=el('ellipse',{cx:x,cy:y,rx:7,ry:5,fill:color,'data-exact49':e.id});
-  head.onclick=()=>move49(i-index49());svg.append(head);line(x+6,y,x+6,y-32);
+  const head=el('ellipse',{cx:x,cy:y,rx:cue?4.5:7,ry:cue?3.2:5,fill:color,'data-exact49':e.id,...(cue?{'data-cue61':'1','aria-label':'Cue · без звука'}:{})});
+  head.onclick=()=>selectExactEventCR01(i);svg.append(head);const dx=cue?4:6,stem=cue?22:32;
+  line(x+dx,y,x+dx,y-stem);if(cue)text(x-12,dy+204,'cue · ∅');
   const flags=['quarter','eighth','16th','32nd','64th'].indexOf(e.written.type);
-  for(let k=0;k<flags;k++)line(x+6,y-32+5*k,x+14,y-24+5*k);
-  for(let k=0;k<e.written.dots;k++)draw('circle',{cx:x+12+k*5,cy:y,r:1.8});
+  for(let k=0;k<flags;k++)line(x+dx,y-stem+(cue?3.5:5)*k,x+dx+(cue?5.5:8),y-stem+(cue?5.5:8)+(cue?3.5:5)*k);
+  for(let k=0;k<e.written.dots;k++)draw('circle',{cx:x+(cue?8:12)+k*(cue?4:5),cy:y,r:cue?1.2:1.8});
 
  });
  const arc=(a,b,y)=>draw('path',{class:'exactTie51',d:'M'+a+' '+y+' Q'+(a+b)/2+' '+(y+13)+' '+b+' '+y,fill:'none',stroke:'#222','pointer-events':'none'});
  for(const [a,b] of study49(p).graph.edges){
+  if(!visibleExactEventCR01(model.events[a])||!visibleExactEventCR01(model.events[b]))continue;
   if(top(a)===top(b))arc(at(a),at(b),ys[a]);
   else{arc(at(a),w-12,ys[a]);arc(90,at(b),ys[b])}
  }
@@ -3750,14 +4439,14 @@ async function play49(){
  const notes=scorePerformanceEvents(tr(),p,null),base=c.currentTime+.1;
  playing=true;
  for(const n of notes)if(n.m!==null)voice(n.m,base+n.at,n.end-n.at,partTrack54(n),85);
- setTimeout(()=>{if(token===run)stop()},1000*(Math.max(...notes.map(n=>n.end))+.2))
+ setTimeout(()=>{if(token===run)stop()},1000*(Math.max(...notes.map(n=>n.end),study49(q).repeat61?performance61(study49(q)).clock.toSecondsNumber(performance61(study49(q)).map.end):study49(q).items.some(n=>n.cue)?study49(q).clock.toSecondsNumber(study49(q).map.end):0)+.2))
 }
 window.addEventListener('keydown',e=>{
  if(e.target.closest?.('#scoreFinderI53,#scoreFinderOpenI53')||$('scoreFinderI53')?.closest('dialog[open]'))return;
  if(!p?.exact49||!['score','daw'].includes(view)||e.target.matches('input,textarea,select')||e.key==='Tab'||e.key==='Escape')return;
  e.preventDefault();e.stopImmediatePropagation();
  if(view==='score'&&e.target.matches('[data-multibar58]')&&['Enter',' '].includes(e.key)){if(!e.repeat)e.target.onclick();return}
- if(view==='score'&&['applyDuration56','durationHelp56','toggleMultibar58'].includes(e.target.id)&&['Enter',' '].includes(e.key)){if(!e.repeat&&!e.target.disabled)e.target.click();return}
+ if(view==='score'&&['applyDuration56','durationHelp56','toggleMultibar58','applyGroup62','resetExactPartCR01'].includes(e.target.id)&&['Enter',' '].includes(e.key)){if(!e.repeat&&!e.target.disabled)e.target.click();return}
  if(e.ctrlKey||e.metaKey){if(e.code==='KeyZ')e.shiftKey?redo():undo();else if(e.code==='KeyY')redo();return}
  if(e.code==='NumpadEnter'&&view==='score'){if(!e.repeat)toggle51();return}
  const op={ArrowLeft:[-1],ArrowRight:[1],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
@@ -3785,6 +4474,7 @@ function durationPair56(){
  const refuse=msg=>{throw Error(msg)};
  const before=study49(q),{model,graph}=before,i=index49(),a=model.events[i],b=model.events[i+1];
  const x=q.exact49,doc=doc49(x.template),notes=[...doc.querySelectorAll('note')],na=notes[i],nb=notes[i+1];
+ if(before.items[i]?.cue)refuse('Cue · тихий снимок, длительность не редактируется.');
  const lane=e=>JSON.stringify([e.partId,e.staff,e.voice,e.bar]);
  const membership=e=>model.membership.find(m=>m.id===e.id).groupIds;
  if(!a||!b||!na||!nb||!['note','rest'].includes(a.kind)||b.kind!=='rest'||lane(a)!==lane(b)||na.nextElementSibling!==nb||!exact48.Q.from(a.start).add(a.duration).eq(b.start))refuse('Нужна следующая явная пауза того же голоса и такта без промежуточного знака.');
@@ -3949,7 +4639,8 @@ function toggle51(){
  }catch(e){toast('Связующая лига: '+e.message)}
 }
 function midi51(){
- const {model,map,meters,clock,graph}=study49(p);
+ if(hasPartMix61())throw Error('MIDI: микс партий не экспортируется; верните уровень 100% и смещение 0% либо выберите Web WAV.');
+ const {model}=study49(p),{map,meters,clock,graph}=performance61(study49(p));
  if(meters.some(m=>m.includes('+')))throw Error('MIDI не сохраняет группировку 3+2/8. Используйте MusicXML.');
  if(map.rows.some(r=>r.explicit))throw Error('MIDI: затакт требует MusicXML');
  const {chooseMidiPPQ,toLegacyTicks,midiTempoMicroseconds}=exact48;
@@ -3987,7 +4678,7 @@ function frames52(rate){
  const t=tr(),kind=sounds54.indexOf(t.sound);
  if(kind<0||t.vst||t.sampleId||t.mute||t.fx?.some(f=>f.on!==false)||p.masterFx?.some(f=>f.on!==false)||t.sends?.length||t.busId||p.automationClips?.length||routingActive062(p)||t.vstFx099?.some(f=>f.on)||p.masterVstFx099?.some(f=>f.on))
   throw Error('Точные группы: выберите встроенный инструмент без эффектов, автоматизации и посылов');
- const {clock,map}=study49(p);
+ const {clock,map}=performance61(study49(p));
  const frame=q=>exact48.secondsToFrame(clock.secondsAt(q),rate);
  const frames=frame(map.end);
  const notes=scorePerformanceEvents(t,p,null).map(n=>{
@@ -4000,6 +4691,7 @@ function frames52(rate){
  return {frames,rate,notes,t,master:p.master??.75}
 }
 function protocol52(plan){
+ if(hasPartMix61())throw Error('Микс партий пока поддерживается только Web Audio / Web WAV.');
  const {frames,rate,notes,t,master}=plan;
  if(rate!==48000)throw Error('Native: только 48000 Гц');
  const sec=i=>(i/rate).toFixed(12);
@@ -4031,6 +4723,7 @@ async function wav52(rate,native=false){
 }
 async function transport52(){
  if(playing)return stop();
+ if(hasPartMix61()){if(nativeBridge?.play&&nativeMode!=='web')toast('Микс партий · Web Audio');return play49()}
  if(nativeMode==='web'||!nativeBridge?.play){
   if(nativeMode==='native')toast('Native недоступен · Web Audio');
   return play49()
@@ -13006,7 +13699,7 @@ function repeatEvents(events,timeline){
  return out;
 }
 
-function scorePerformanceEvents(t,q,repeat,midi=false){if(q?.exact49){if(midi||repeat)blocked49();return study49(q).graph.sounding}
+function scorePerformanceEvents(t,q,repeat,midi=false){if(q?.exact49){if(midi||repeat)blocked49();return performance61(study49(q)).graph.sounding}
  const velocities=velocityMap(t,q),notes=t.events.flatMap(e=>performanceNotes(e,t,q,midi).map(n=>({...n,v:velocities.get(e)})));
  return repeat?repeatEvents(notes,repeat):notes;
 }
@@ -17134,9 +17827,37 @@ window.addEventListener('pointerup',e=>{
 },true);
 
 // One assignment per XML part, shared by its staves and voices.
-// The base track continues to own gain, pan and routing.
+// The base track remains the master trim; each part can have its own relative trim and pan offset.
+function hasPartMix61(q=p){return !!q.partMix61?.length}
+function validatePartMix61(q){
+ if(q.partMix61===undefined)return;
+ const ids=new Set(study49(q).items.map(n=>n.partId));
+ if(!Array.isArray(q.partMix61)||q.partMix61.length>ids.size)blocked49();
+ for(const r of q.partMix61)if(!r||!ids.delete(r.partId)||!Number.isInteger(r.gain)||r.gain<0||r.gain>100||r.gain%10||!Number.isInteger(r.pan)||Math.abs(r.pan)>100||r.pan%10||r.gain===100&&r.pan===0)blocked49();
+ if(!hasPartMix61(q))return;
+ const t=q.tracks?.[0];
+ if(!t||t.vst||t.sampleId||t.mute||t.fx?.some(f=>f.on!==false)||q.masterFx?.some(f=>f.on!==false)||t.sends?.length||t.busId||q.automationClips?.length||routingActive062(q)||t.vstFx099?.some(f=>f.on)||q.masterVstFx099?.some(f=>f.on))throw Error('Микс партий: только встроенные инструменты без маршрутов и эффектов канала');
+}
+function mixRow61(partId){return p.partMix61?.find(r=>r.partId===partId)||{partId,gain:100,pan:0}}
+function mixControl61(partId,key,id){
+ const values=Array.from({length:key==='gain'?11:21},(_,i)=>10*i-(key==='pan'?100:0));
+ const control=select(values.map(v=>[String(v),String(v)+'%']),String(mixRow61(partId)[key]));
+ control.id=id; control.title=(key==='gain'?'Громкость относительно канала':'Смещение панорамы канала')+' · '+partId;
+ control.setAttribute('aria-label',control.title);
+ control.onchange=()=>{
+  const v=Number(control.value),old=mixRow61(partId);
+  if(!values.includes(v)||v===old[key])return;
+  const row={...old,[key]:v},next=(p.partMix61||[]).filter(r=>r.partId!==partId);
+  if(row.gain!==100||row.pan!==0)next.push(row);
+  try{validatePartMix61({...p,partMix61:next})}catch(e){control.value=String(old[key]);toast(e.message);return}
+  begin();if(next.length)p.partMix61=next;else delete p.partMix61;sync();autoSave()
+ };
+ return label((key==='gain'?'Уровень':'Панорама')+' ',control)
+}
+
 const sounds54=['piano','strings','flute','organ','bass'];
 function validate54(q){
+ validatePartMix61(q);
  if(q.partSounds54===undefined)return;
  const parts=new Set(study49(q).items.map(n=>n.partId));
  if(!Array.isArray(q.partSounds54)||q.partSounds54.length>parts.size)blocked49();
@@ -17145,7 +17866,11 @@ function validate54(q){
 }
 function partTrack54(n,t=tr()){
  const sound=p.partSounds54?.find(a=>a.partId===n.partId)?.sound;
- return sound?{...t,sound}:t
+ const track=sound?{...t,sound}:t;
+ if(!hasPartMix61())return track;
+ const row=mixRow61(n.partId);
+ // Separate cached Web Audio channel per written part, including parts at neutral defaults.
+ return {...track,id:'exactMix61:'+JSON.stringify([t.id,n.partId]),volume:t.volume*row.gain/100,pan:clamp(t.pan+row.pan/100,-1,1)}
 }
 function picker54(id){
  const n=study49(p).items[index49()],partId=n.partId;
@@ -17157,7 +17882,10 @@ function picker54(id){
   p.partSounds54=[...(p.partSounds54||[]).filter(a=>a.partId!==partId),{partId,sound:sel.value}];
   sync();autoSave()
  };
- return label(partId+' ',sel)
+ const group=node('span');group.style.cssText='display:inline-flex;flex-wrap:wrap;gap:4px;max-width:100%;align-items:center';
+ group.append(label(partId+' ',sel),mixControl61(partId,'gain',id+'Gain61'),mixControl61(partId,'pan',id+'Pan61'));
+ if(hasPartMix61()){const hint=node('small','Микс: Web Audio / Web WAV');hint.title='MIDI, Native WAV и MusicXML не сохраняют этот микс. Сохраните .sonata.';group.append(hint)}
+ return group
 }
 
 /* Score-only local clipboard. Never touches the OS clipboard or source musical events. */
@@ -17461,7 +18189,7 @@ function picker54(id){
   const part='Партия '+e.partId+' · стан '+e.staff+' · голос '+e.voice;
   const shortPart=e.partId.length>12?e.partId.slice(0,11)+'…':e.partId;
   label(track,shortPart+'·'+e.staff+'·Г'+e.voice,part);
-  label(position,'Т.'+(e.bar+1)+' · +'+fmt(offset)+'♩ · '+fmt(e.duration)+'♩','Такт '+(e.bar+1)+' · смещение '+fmt(offset)+' четверти · длительность '+fmt(e.duration)+' четверти · '+pitch+(tied?' · связующая лига':'')+' · '+part);
+  label(position,'Т.'+(e.bar+1)+' · +'+fmt(offset)+'♩ · '+fmt(e.duration)+'♩','Такт '+(e.bar+1)+' · смещение '+fmt(offset)+' четверти · длительность '+fmt(e.duration)+' четверти · '+pitch+(study49(p).items[i].cue?' · Cue · без звука':'')+(tied?' · связующая лига':'')+' · '+part);
   return result
  };
 })();
@@ -18072,7 +18800,10 @@ importXML=function(raw){
  if(doc.querySelector('parsererror')||doc.documentElement?.localName!=='score-partwise')return importBeforeI43Guard(raw);
  const by=(root,name)=>[...root.getElementsByTagNameNS('*',name)];
  const kid=(root,name)=>[...root.children].filter(x=>x.localName===name);
- if(by(doc,'cue').length)throw Error('MusicXML содержит вспомогательные ноты (cue). Пока они не поддерживаются и могли бы ошибочно звучать. Исходный файл не изменён; используйте Sibelius или копию без cue-нот.');
+ if(by(doc,'cue').length){
+  try{const q=read49(raw);if(!study49(q).items.some(n=>n.cue))throw Error('нет проверенного тихого снимка');return q}
+  catch(e){throw Error('MusicXML: вспомогательные ноты (cue) не поддержаны. '+e.message)}
+ }
  // Any explicit transpose must survive the I58 exact parser. Never retry in legacy mode.
  if(by(doc,'transpose').length){
   try{
@@ -18196,6 +18927,100 @@ importXML=function(raw){
  if(warnings.length)q.importWarnings=[...new Set([...(q.importWarnings||[]),...warnings])];
  return q;
 };
+
+// CR-PARTS-01 P0 slice: authored XML parts as linked, non-owning views.
+// Metadata never changes the exact XML, rational durations or playback graph.
+let exactPartCR01=null;
+const exactPartDefaultsCR01={scale:100,lyrics:true,durations:true};
+function exactPartsCR01(q=p){
+ const study=study49(q),names=new Map([...doc49(study.xml).querySelectorAll('part-list > score-part')].map(n=>[n.getAttribute('id'),n.querySelector('part-name')?.textContent.trim()]));
+ return [...new Set(study.model.events.map(e=>e.partId))].map(id=>({id,name:names.get(id)||id}));
+}
+function validateExactPartLayoutsCR01(q){
+ if(q.exactPartLayoutsCR01===undefined)return;
+ const ids=new Set(exactPartsCR01(q).map(r=>r.id)),rows=q.exactPartLayoutsCR01;
+ if(!Array.isArray(rows)||rows.length>ids.size)throw Error('Макеты партий: недопустимый список.');
+ for(const r of rows){
+  if(!r||Object.keys(r).sort().join(',')!=='durations,lyrics,partId,scale'||!ids.delete(r.partId)||![80,100,125].includes(r.scale)||typeof r.lyrics!=='boolean'||typeof r.durations!=='boolean')throw Error('Макеты партий: неизвестная партия или свойство.');
+ }
+}
+const checkBeforePartCR01=check49;
+check49=function(q){checkBeforePartCR01(q);validateExactPartLayoutsCR01(q)};
+function activeExactPartCR01(){
+ return p?.exact49&&view==='score'?exactPartCR01:null;
+}
+function exactPartSettingsCR01(id=activeExactPartCR01()){
+ return p?.exactPartLayoutsCR01?.find(r=>r.partId===id)||exactPartDefaultsCR01;
+}
+function visibleExactEventCR01(e){const id=activeExactPartCR01();return !id||id===e.partId}
+function selectExactPartCR01(id){
+ if(id!==null&&!exactPartsCR01().some(r=>r.id===id))return toast('Неизвестная партия.');
+ stop();
+ const {model}=study49(p),prev=model.events[index49()];
+ exactPartCR01=id;
+ if(id&&prev.partId!==id){
+  const events=model.events.filter(e=>e.partId===id);
+  const target=events.find(e=>e.bar===prev.bar&&exact48.Q.from(e.start).cmp(exact48.Q.from(prev.start))>=0)||events.find(e=>e.bar===prev.bar)||events.reduce((a,b)=>Math.abs(a.bar-prev.bar)<=Math.abs(b.bar-prev.bar)?a:b);
+  selected=target.id;
+  toast('Выбран ближайший такт в этой партии.');
+ }else selected=prev.id;
+ sync();
+}
+function updateExactPartCR01(id,key,value){
+ if(id!==activeExactPartCR01())return toast('Откройте партию заново.');
+ const old=exactPartSettingsCR01(id),next=key==='reset'?{...exactPartDefaultsCR01}:{...old,[key]:value};
+ if(['scale','lyrics','durations'].every(k=>next[k]===old[k]))return;
+ let rows=(p.exactPartLayoutsCR01||[]).filter(r=>r.partId!==id);
+ if(!['scale','lyrics','durations'].every(k=>next[k]===exactPartDefaultsCR01[k]))rows.push({...next,partId:id});
+ try{validateExactPartLayoutsCR01({...p,exactPartLayoutsCR01:rows})}catch(e){return toast(e.message)}
+ begin();if(rows.length)p.exactPartLayoutsCR01=rows;else delete p.exactPartLayoutsCR01;sync();autoSave();
+}
+const moveBeforePartCR01=move49;
+function selectExactEventCR01(i){moveBeforePartCR01(i-index49())}
+move49=function(step,delta=0){
+ if(!activeExactPartCR01())return moveBeforePartCR01(step,delta);
+ const {model}=study49(p),indices=model.events.flatMap((e,i)=>visibleExactEventCR01(e)?[i]:[]);
+ const active=index49(),pos=indices.indexOf(active);
+ if(pos<0)return selectExactPartCR01(activeExactPartCR01());
+ return moveBeforePartCR01(indices[clamp(pos+step,0,indices.length-1)]-active,delta);
+};
+const loadBeforeExactPartCR01=load;
+load=function(q){
+ const old=exactPartCR01;exactPartCR01=null;
+ try{return loadBeforeExactPartCR01(q)}catch(e){exactPartCR01=old;throw e}
+};
+const controlsBeforePartCR01=controls49;
+controls49=function(...args){
+ // Undo / DAW may return to a selection outside the current view. Prefer the
+ // full score to silently moving a semantic anchor or editing an invisible note.
+ if(activeExactPartCR01()&&!visibleExactEventCR01(study49(p).model.events[index49()]))exactPartCR01=null;
+ const result=controlsBeforePartCR01(...args),box=$('ops49');
+ box?.querySelector('#exactPartsCR01')?.remove();
+ if(!p?.exact49){$('score')?.removeAttribute('data-exact-layout-scale');return result}
+ if(!box)return result;
+ const rows=exactPartsCR01(),id=activeExactPartCR01();if(rows.length<2)return result;
+ const wrap=node('span');wrap.id='exactPartsCR01';wrap.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px';
+ // Optional metadata on XML identities, not another track or score.
+ const choice=select([['','Полная партитура'],...rows.map(r=>[r.id,r.name+' · '+r.id])],id||'');
+ choice.id='exactPartViewCR01';choice.setAttribute('aria-label','Вид инструментальной партии');
+ choice.onchange=()=>selectExactPartCR01(choice.value||null);
+ wrap.append(label('Вид ',choice));
+ if(id){
+  const cfg=exactPartSettingsCR01(id);
+  const scale=select([[80,'80%'],[100,'100%'],[125,'125%']].map(([n,s])=>[String(n),s]),String(cfg.scale));
+  scale.id='exactPartScaleCR01';scale.setAttribute('aria-label','Локальный масштаб партии');scale.onchange=()=>updateExactPartCR01(id,'scale',Number(scale.value));wrap.append(label('Масштаб ',scale));
+  for(const [key,name] of [['lyrics','Текст'],['durations','Подписи длительностей']]){
+   const field=select([['yes','Показать'],['no','Скрыть']],cfg[key]?'yes':'no');
+   field.id='exactPart'+key+'CR01';field.setAttribute('aria-label',name+' · локально');field.title=key==='durations'?'Скрыть только текстовые подписи (ритм и нотные знаки остаются)':'Скрыть слова только в этом виде, не удалить их';field.onchange=()=>updateExactPartCR01(id,key,field.value==='yes');wrap.append(label(name+' ',field));
+  }
+  const reset=btn('Сброс вида',()=>updateExactPartCR01(id,'reset'));reset.id='resetExactPartCR01';reset.dataset.allow49='1';wrap.append(reset)
+ }
+ wrap.append(node('small',id?'Вид локальный · ноты общие · макет в .sonata · звук и экспорт всей партитуры':'Ноты общие · масштаб и видимость настраиваются отдельно в партиях'));
+ box.prepend(wrap);return result
+};
+const stylePartCR01=node('style');
+stylePartCR01.textContent='#score[data-exact-layout-scale="80"]{width:80%;margin-inline:auto}#score[data-exact-layout-scale="125"]{width:125%;}';
+document.head.append(stylePartCR01);
 
 /* I52 read-only Score context; existing models, commands and input handlers untouched. */
 (()=>{
@@ -18329,4 +19154,153 @@ if(pendingExact60){
   load(project());
  }finally{pendingExact60=null}
 }
+
+// Narrow exact repeat projection: authored XML remains sole source.
+// Only simple explicit two-pass repeat, full constant-meter bars, constant tempo,
+// one lane, no ties, no navigation/volta/cue/transpose. No inferred route.
+const timelineBefore61=timeline50;
+function rejectRepeat61(reason){throw Error('Точная реприза: '+reason+'; импорт остановлен.')}
+timeline50=function(doc){
+ if(!doc.querySelector('repeat,ending'))return timelineBefore61(doc);
+ if(doc.doctype||[...doc.getElementsByTagName('*')].some(n=>n.namespaceURI)||doc.querySelector('ending,segno,coda,cue,transpose,multiple-rest,grace,tie,tied,[time-only],barline[segno],barline[coda]'))rejectRepeat61('сложные обозначения пока не поддерживаются');
+ if([...doc.querySelectorAll('sound')].some(s=>[...s.attributes].some(a=>a.name!=='tempo')))rejectRepeat61('команды навигации пока не поддерживаются');
+ if([...doc.querySelectorAll('words')].some(n=>/^(?:d\s*\.\s*[cs]\s*\.?|da\s+capo|dal\s+segno|fine|to\s+coda|coda|segno)/i.test(n.textContent.trim())))rejectRepeat61('текстовые команды навигации пока не поддерживаются');
+ const repeats=[...doc.querySelectorAll('repeat')];
+ if(repeats.length!==2||repeats.some(n=>[...n.attributes].some(a=>!['direction','times'].includes(a.name))))rejectRepeat61('нужна одна явная двухпроходная реприза');
+ for(const n of repeats){
+  const b=n.parentElement,m=b?.parentElement;
+  if(b?.localName!=='barline'||m?.localName!=='measure'||m.parentElement?.localName!=='part')rejectRepeat61('неподдерживаемое расположение знака');
+  const siblings=[...m.children],pos=siblings.indexOf(b),before=siblings.slice(0,pos),after=siblings.slice(pos+1);
+  if(n.getAttribute('direction')==='forward'&&before.some(x=>x.matches('note,backup,forward'))||n.getAttribute('direction')==='backward'&&after.some(x=>x.matches('note,backup,forward')))rejectRepeat61('знак находится внутри такта');
+ }
+ const clean=doc.cloneNode(true);clean.querySelectorAll('repeat').forEach(n=>n.remove());
+ const a=timelineBefore61(clean);
+ if(a.map.rows.some(r=>r.explicit)||new Set(a.meters).size!==1||a.meters[0].includes('+')||a.clock.points.some(c=>!c.bpm.eq(a.tempo))||new Set(a.items.map(n=>n.lane)).size!==1||a.graph.edges.length)rejectRepeat61('только полные такты одного голоса с постоянным размером и темпом');
+ const route=exact48.readRepeatXML(doc,a.map),r=route.manifest.repeats[0];
+ if(route.manifest.repeats.length!==1||route.manifest.routes.length||route.manifest.targets.length||route.guides.length||r.times!==2||r.endings?.length||r.afterJump!==undefined)rejectRepeat61('только простая двухпроходная реприза');
+ const {Q,MeasureMap}=exact48,walk=route.itinerary;
+ const map=new MeasureMap({bars:walk.visits.length,meter:a.meters[0]});
+ if(!map.end.eq(walk.playEnd)||a.clock.toSecondsNumber(map.end)>120)rejectRepeat61('слишком длинное исполнение');
+ const notes=[];
+ for(const v of walk.visits){
+  const source=Q.from(v.sourceStart),end=Q.from(v.sourceEnd),delta=Q.from(v.playStart).sub(source);
+  for(const n of a.graph.sounding){
+   if(n.start.cmp(source)<0||n.start.cmp(end)>=0)continue;
+   if(n.endQ.cmp(end)>0)rejectRepeat61('нота пересекает границу такта');
+   const start=n.start.add(delta),endQ=n.endQ.add(delta);
+   notes.push({...n,start,endQ,at:a.clock.toSecondsNumber(start),end:a.clock.toSecondsNumber(endQ),visit61:v.index});
+  }
+ }
+ return {...a,repeat61:route,performance61:{map,meters:walk.visits.map(()=>a.meters[0]),clock:a.clock,graph:{...a.graph,sounding:notes}}};
+};
+function performance61(a){return a.performance61||a}
+const importBefore61=importXML;
+importXML=function(raw){
+ // Ordinary supported repeat path unchanged. Exact repeated groups route
+ // through the same validated parser on import and persistent-project reopen.
+ if(/<actual-notes[^>]*>\s*(7|21)\s*</.test(raw)){
+  const doc=doc49(raw);
+  if(doc.querySelector('repeat,ending'))return read49(raw);
+ }
+ return importBefore61(raw)
+};
+const tieBefore61=toggle51;
+toggle51=function(){if(p?.exact49&&study49(p).repeat61)return toast('Точная реприза: связующие лиги пока не поддерживаются');return tieBefore61()};
+const multibarBefore61=multibarPlan58;
+multibarPlan58=function(q,a,lanes){return multibarBefore61(q,a,a.repeat61?['blocked-repeat','blocked-repeat']:lanes)};
+
+const controlsBefore61=controls49;
+controls49=function(){
+ controlsBefore61();
+ const box=$('ops49');
+ box?.querySelector('#repeatHint61')?.remove();
+ if(p?.exact49&&study49(p).repeat61){
+  const b=$('toggleMultibar58');if(b){b.disabled=true;b.setAttribute('aria-pressed','false');b.classList.remove('active')}
+  const hint=node('span','Явная реприза ×2 · Piano Roll показывает записанные такты; звук и экспорт повторяют секцию. ');hint.id='repeatHint61';box?.append(hint)
+ }
+};
+const paintBefore61=paint53;
+paint53=function(){
+ paintBefore61();
+ if(p?.exact49&&study49(p).repeat61){
+  const tools=$('tools53');tools?.append(node('span','Записанные такты · исполнение с репризой ×2'));
+ }
+};
+
+// I62: replace one plain quarter rest with a user-selected exact 3:2 or 7:4
+// group, never shift authored onsets or rescale the document's lattice.
+function groupScope62(){
+ const before=study49(p),x=p.exact49,doc=doc49(x.template),i=index49(),e=before.model.events[i],n=[...doc.querySelectorAll('measure > note')][i];
+ if(!e||!n||e.id!==selected)throw Error('Выберите паузу в точной партитуре.');
+ // Guard the complete score, including modes that may be added by later modules.
+ if(doc.querySelector('cue,repeat,ending,transpose,tie,tied,chord,grace,backup,forward,multiple-rest')||new Set(before.items.map(v=>v.lane)).size!==1)throw Error('Пока только линейная одноголосная партитура без лиг, реприз и транспозиции.');
+ return {before,x,doc,i,e,n}
+}
+const groupEq62=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function groupInvariant62(before,after){
+ if(!groupEq62(before.map.rows,after.map.rows)||!groupEq62(before.meters,after.meters)||!groupEq62(before.clock.points,after.clock.points)||!groupEq62(before.graph.edges,after.graph.edges))throw Error('Изменились такты, темп или лиги.');
+}
+function groupChoices62(){
+ const a=groupScope62(),{before,doc,e,n}=a,{Q,toExactUnits}=exact48;
+ if(e.kind!=='rest'||e.measureRest||!Q.from(e.duration).eq(1)||e.written?.type!=='quarter'||e.written.dots!==0||e.timeModification||before.model.membership.find(m=>m.id===e.id).groupIds.length)throw Error('Нужна отдельная четвертная пауза вне точной группы.');
+ if([...n.attributes].some(v=>v.name!=='id')||[...n.children].some(v=>!['rest','voice','staff','type'].includes(v.localName)||v.attributes.length||v.children.length)||n.parentElement.querySelector('direction,sound,barline,print'))throw Error('В выбранном такте есть дополнительные обозначения.');
+ if(before.model.groups.some(g=>before.model.events.findIndex(v=>v.id===g.startId)>a.i))throw Error('Выберите паузу после последней существующей группы (идентификаторы групп сохраняются).');
+ const div=doc.querySelector('divisions').textContent,choices=[];
+ for(const [count,normal,type] of [[3,2,'eighth'],[7,4,'16th']]){
+  if(before.model.events.length+count-1>256)continue;
+  const d=exact48.quarter(1,count);
+  try{toExactUnits(d,div)}catch{continue}
+  choices.push({count,normal,type,d})
+ }
+ if(!choices.length)throw Error('Текущая сетка divisions не допускает точного деления.');
+ return {...a,choices}
+}
+function groupNewID62(used){
+ for(let attempt=0;attempt<100;attempt++){
+  const id='g62_'+Array.from(crypto.getRandomValues(new Uint32Array(2)),x=>x.toString(16).padStart(8,'0')).join('');
+  if(!used.has(id)){used.add(id);return id}
+ }
+ throw Error('Не удалось создать уникальный идентификатор.')
+}
+function createGroup62(expected,count,mode){
+ try{
+  const {before,x,doc,i,e,n,choices}=groupChoices62(),c=choices.find(v=>v.count===count);
+  if(e.id!==expected||!c||!['rest','C','D','E','F','G','A','B'].includes(mode))throw Error('Выбор изменился.');
+  const used=new Set(before.model.events.map(v=>v.id)),ids=[],nodes=[];
+  const child=(parent,tag,value)=>{const a=doc.createElement(tag);if(value!==undefined)a.textContent=String(value);parent.append(a);return a};
+  for(let j=0;j<c.count;j++){
+   const note=doc.createElement('note'),id=groupNewID62(used);note.id=id;ids.push(id);
+   if(mode==='rest')child(note,'rest');else{const pitch=child(note,'pitch');child(pitch,'step',mode);child(pitch,'octave',4)}
+   if(n.querySelector('voice'))child(note,'voice',e.voice);
+   child(note,'type',c.type);
+   const tm=child(note,'time-modification');child(tm,'actual-notes',c.count);child(tm,'normal-notes',c.normal);
+   if(n.querySelector('staff'))child(note,'staff',e.staff);
+   if(j===0||j===c.count-1){const mark=child(child(note,'notations'),'tuplet');mark.setAttribute('type',j===0?'start':'stop');mark.setAttribute('number','1')}
+   nodes.push(note)
+  }
+  n.replaceWith(...nodes);
+  const durations=x.durations.slice();durations.splice(i,1,...ids.map(()=>c.d.toJSON()));
+  const next={...x,template:serialize49(doc),durations},after=study49({exact49:next});
+  groupInvariant62(before,after);
+  const old=before.model.events.filter(v=>v.id!==e.id),remaining=after.model.events.filter(v=>!ids.includes(v.id));
+  const created=after.model.events.slice(i,i+ids.length),newGroup=after.model.groups.at(-1);
+  if(!groupEq62(old,remaining)||!groupEq62(before.model.groups,after.model.groups.slice(0,-1))||!groupEq62(before.model.membership.filter(m=>m.id!==e.id),after.model.membership.filter(m=>!ids.includes(m.id)))||!groupEq62(newGroup.memberIds,ids)||newGroup.actual!==c.count||newGroup.normal!==c.normal||!exact48.Q.from(newGroup.start).eq(e.start)||!exact48.Q.from(newGroup.end).eq(exact48.Q.from(e.start).add(e.duration))||created.some((v,j)=>v.id!==ids[j]||v.kind!==(mode==='rest'?'rest':'note')||v.partId!==e.partId||v.staff!==e.staff||v.voice!==e.voice||v.bar!==e.bar||!exact48.Q.from(v.duration).eq(c.d)||!exact48.Q.from(v.start).eq(exact48.Q.from(e.start).add(c.d.mul(j)))||mode!=='rest'&&(v.pitch?.step!==mode||v.pitch?.octave!=='4')))throw Error('Проверка точного изменения не пройдена.');
+  begin();p.exact49=next;selected=ids[0];sync();autoSave();toast('Создана группа '+c.count+':'+c.normal+' на месте паузы.');
+ }catch(e){toast('Точные группы: '+e.message)}
+}
+// User chooses group and either a rest template or the initial natural pitch;
+// after creation ordinary exact pitch arrows can independently change each note.
+const groupOldControls62=controls49;
+controls49=function(...args){
+ const result=groupOldControls62(...args),box=$('ops49');
+ box?.querySelector('#groupOps62')?.remove();
+ if(!p?.exact49||!box)return result;
+ let plan;
+ try{plan=groupChoices62()}catch(e){return result}
+ const wrap=node('span');wrap.id='groupOps62';wrap.style.cssText='display:inline-flex;flex-wrap:wrap;gap:4px;max-width:100%;vertical-align:middle;align-items:center';
+ const group=select(plan.choices.map(c=>[String(c.count),c.count+':'+c.normal]),String(plan.choices[0].count));group.id='groupCount62';group.setAttribute('aria-label','Создать точную группу на месте паузы');
+ const sound=select([['rest','Паузы'],...['C','D','E','F','G','A','B'].map(v=>[v,v+'4'])],'rest');sound.id='groupPitch62';sound.setAttribute('aria-label','Начальное наполнение группы');
+ const apply=btn('Создать группу',()=>createGroup62(plan.e.id,Number(group.value),sound.value));apply.id='applyGroup62';
+ wrap.append(group,sound,apply);box.append(wrap);return result
+};
 </script></body></html>
