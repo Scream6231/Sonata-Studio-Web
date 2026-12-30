@@ -4375,9 +4375,9 @@ function move49(step,delta=0){
  }
  sync()
 }
-function render49(){
+function render49(print64){
  $("undo").disabled=!past.length;$("redo").disabled=!future.length;
- const svg=$('score'),analysis=study49(p),{items,model,meters,transposeMap}=analysis;
+ const svg=print64?.svg||$('score'),analysis=study49(p),{items,model,meters,transposeMap}=analysis;
  const allLanes=[...new Set(items.map(n=>n.lane))],lanes=[...new Set(items.filter((n,i)=>visibleExactEventCR01(model.events[i])).map(n=>n.lane))],row=300,system=row*lanes.length,localLayout=exactPartSettingsCR01();
  svg.setAttribute('data-exact-layout-scale',String(localLayout.scale));
  const slots=meters.map((_,bar)=>[...new Set(model.events.filter(e=>e.bar===bar&&visibleExactEventCR01(e)).map(e=>e.start.join('/')))].sort((a,b)=>exact48.Q.from(a.split('/')).cmp(exact48.Q.from(b.split('/')))));
@@ -4387,15 +4387,20 @@ function render49(){
  const draw=(tag,a,v)=>svg.append(el(tag,a,v));
  const line=(x,y,x2,y2)=>draw('line',{x1:x,y1:y,x2,y2,stroke:'#222'});
  const text=(x,y,v)=>draw('text',{x,y,fill:'#222','font-size':14},v);
- const at=i=>{const e=model.events[i],a=slots[e.bar];return 130+a.indexOf(e.start.join('/'))*(w-154)/a.length};
+ const layout64=bar=>print64?.bars[bar]||{left:18,start:130,end:w-12};
+ const at=i=>{
+  const e=model.events[i],a=slots[e.bar],{start,end}=layout64(e.bar);
+  return start+a.indexOf(e.start.join('/'))*(end-start-12)/a.length
+ };
  const top=i=>system*row58(model.events[i].bar)+row*lanes.indexOf(items[i].lane);
  meters.forEach((meter,bar)=>lanes.forEach((lane,j)=>{
   const span=span58(bar);if(span.first!==bar)return;
   const y=system*row58(bar)+row*j;
-  for(let k=0;k<5;k++)line(18,y+140+10*k,w-12,y+140+10*k);
+  const {left,end}=layout64(bar);
+  for(let k=0;k<5;k++)line(left,y+140+10*k,end,y+140+10*k);
   const event=model.events[items.findIndex(i=>i.lane===lane)];
   const chrom=transposeMap?.staff(event.partId,bar,event.staff).transpose.chromatic;
-  text(20,y+32,'№ '+(bar+1)+(span.count>1?'–'+span.last:'')+' · '+lane+(transposeMap?' · записано / звучит '+(chrom===-2?'B♭ (−2)':chrom===-7?'F (−7)':'C') :''));text(24,y+164,'𝄞 '+meter);if(analysis.repeat61){const r=analysis.repeat61.manifest.repeats[0];if(bar===r.start)text(24,y+110,'|:');if(bar===r.end-1)text(w-46,y+110,':| ×2')}line(w-12,y+140,w-12,y+180)
+  text(20,y+32,'№ '+(bar+1)+(span.count>1?'–'+span.last:'')+' · '+lane+(transposeMap?' · записано / звучит '+(chrom===-2?'B♭ (−2)':chrom===-7?'F (−7)':'C') :''));text(24,y+164,'𝄞 '+meter);if(analysis.repeat61){const r=analysis.repeat61.manifest.repeats[0];if(bar===r.start)text(24,y+110,'|:');if(bar===r.end-1)text(w-46,y+110,':| ×2')}line(end,y+140,end,y+180)
   if(span.count>1){const group=el('g',{'data-multibar58':String(bar),'data-allow49':'1',role:'button',tabindex:'0','aria-label':'Развернуть такты '+(bar+1)+'–'+span.last+', '+span.count+' пауз',style:'cursor:pointer'});group.append(el('rect',{x:130,y:y+94,width:w-156,height:124,fill:'transparent'}));group.append(el('path',{d:'M'+(w*.29)+' '+(y+152)+' V'+(y+168)+' H'+(w*.78)+' V'+(y+152)+' M'+(w*.29)+' '+(y+160)+' H'+(w*.78),stroke:'#222','stroke-width':6,fill:'none'}));group.append(el('text',{x:w*.535,y:y+125,'text-anchor':'middle',fill:'#222','font-size':24,'font-weight':'bold'},String(span.count)));group.onclick=()=>expandMultibar58(bar);svg.append(group)}
  }));
  model.groups.forEach(g=>{
@@ -4430,7 +4435,11 @@ function render49(){
  for(const [a,b] of study49(p).graph.edges){
   if(!visibleExactEventCR01(model.events[a])||!visibleExactEventCR01(model.events[b]))continue;
   if(top(a)===top(b))arc(at(a),at(b),ys[a]);
-  else{arc(at(a),w-12,ys[a]);arc(90,at(b),ys[b])}
+  else{
+   const from=layout64(model.events[a].bar),to=layout64(model.events[b].bar);
+   if(print64&&from.system===to.system)arc(at(a),at(b),ys[a]);
+   else{arc(at(a),from.end,ys[a]);arc(90,at(b),ys[b])}
+  }
  }
 }
 async function play49(){
@@ -18941,7 +18950,9 @@ function validateExactPartLayoutsCR01(q){
  const ids=new Set(exactPartsCR01(q).map(r=>r.id)),rows=q.exactPartLayoutsCR01;
  if(!Array.isArray(rows)||rows.length>ids.size)throw Error('Макеты партий: недопустимый список.');
  for(const r of rows){
-  if(!r||Object.keys(r).sort().join(',')!=='durations,lyrics,partId,scale'||!ids.delete(r.partId)||![80,100,125].includes(r.scale)||typeof r.lyrics!=='boolean'||typeof r.durations!=='boolean')throw Error('Макеты партий: неизвестная партия или свойство.');
+  if(r&&(('columns' in Object(r)&&![1,2,3,4,5,6].includes(r.columns))||('limit' in Object(r)&&![1,2,3,4].includes(r.limit))||
+    ('breaks' in Object(r)&&(!Array.isArray(r.breaks)||r.breaks.some((n,i)=>!Number.isInteger(n)||n<2||n>study49(q).meters.length||i&&n<=r.breaks[i-1])))))throw Error('Макеты партий: недопустимые страницы.');
+  if(!r||Object.keys(r).filter(k=>!['limit','breaks','columns'].includes(k)).sort().join(',')!=='durations,lyrics,partId,scale'||!ids.delete(r.partId)||![80,100,125].includes(r.scale)||typeof r.lyrics!=='boolean'||typeof r.durations!=='boolean')throw Error('Макеты партий: неизвестная партия или свойство.');
  }
 }
 const checkBeforePartCR01=check49;
@@ -18969,9 +18980,12 @@ function selectExactPartCR01(id){
 function updateExactPartCR01(id,key,value){
  if(id!==activeExactPartCR01())return toast('Откройте партию заново.');
  const old=exactPartSettingsCR01(id),next=key==='reset'?{...exactPartDefaultsCR01}:{...old,[key]:value};
- if(['scale','lyrics','durations'].every(k=>next[k]===old[k]))return;
+ if(!next.columns)delete next.columns;
+ if(!next.limit)delete next.limit;
+ if(!next.breaks?.length)delete next.breaks;
+ if(['scale','lyrics','durations','limit','breaks','columns'].every(k=>next[k]===old[k]))return;
  let rows=(p.exactPartLayoutsCR01||[]).filter(r=>r.partId!==id);
- if(!['scale','lyrics','durations'].every(k=>next[k]===exactPartDefaultsCR01[k]))rows.push({...next,partId:id});
+ if(!['scale','lyrics','durations','limit','breaks','columns'].every(k=>next[k]===exactPartDefaultsCR01[k]))rows.push({...next,partId:id});
  try{validateExactPartLayoutsCR01({...p,exactPartLayoutsCR01:rows})}catch(e){return toast(e.message)}
  begin();if(rows.length)p.exactPartLayoutsCR01=rows;else delete p.exactPartLayoutsCR01;sync();autoSave();
 }
@@ -19013,14 +19027,196 @@ controls49=function(...args){
    const field=select([['yes','Показать'],['no','Скрыть']],cfg[key]?'yes':'no');
    field.id='exactPart'+key+'CR01';field.setAttribute('aria-label',name+' · локально');field.title=key==='durations'?'Скрыть только текстовые подписи (ритм и нотные знаки остаются)':'Скрыть слова только в этом виде, не удалить их';field.onchange=()=>updateExactPartCR01(id,key,field.value==='yes');wrap.append(label(name+' ',field));
   }
-  const reset=btn('Сброс вида',()=>updateExactPartCR01(id,'reset'));reset.id='resetExactPartCR01';reset.dataset.allow49='1';wrap.append(reset)
+  const reset=btn('Сброс вида',()=>updateExactPartCR01(id,'reset'));reset.id='resetExactPartCR01';reset.dataset.allow49='1';wrap.append(reset);printControls63(wrap,id,cfg)
  }
- wrap.append(node('small',id?'Вид локальный · ноты общие · макет в .sonata · звук и экспорт всей партитуры':'Ноты общие · масштаб и видимость настраиваются отдельно в партиях'));
+ wrap.append(node('small',id?'Вид локальный · ноты общие · макет в .sonata · звук, MIDI и XML всей партитуры':'Ноты общие · масштаб и видимость настраиваются отдельно в партиях'));
  box.prepend(wrap);return result
 };
 const stylePartCR01=node('style');
 stylePartCR01.textContent='#score[data-exact-layout-scale="80"]{width:80%;margin-inline:auto}#score[data-exact-layout-scale="125"]{width:125%;}';
 document.head.append(stylePartCR01);
+
+// Print projects the selected score SVG, never the DAW or a detached project.
+function printControls63(wrap,id,cfg){
+ const density=select([['0','Авто'],...[1,2,3,4].map(n=>[String(n),String(n)])],String(cfg.limit||0));
+ density.id='partDensity63';
+ density.onchange=()=>updateExactPartCR01(id,'limit',Number(density.value));
+ wrap.append(label('Тактов на листе до ',density));
+ const count=select([['0','Авто'],...[1,2,3,4,5,6].map(n=>[String(n),String(n)])],String(cfg.columns||0));
+ count.id='partColumns64';
+ count.onchange=()=>updateExactPartCR01(id,'columns',Number(count.value));
+ wrap.append(label('Тактов в системе до ',count));
+ const bar=study49(p).model.events[index49()].bar+1,breaks=cfg.breaks||[];
+ if(bar>1){
+  const on=breaks.includes(bar);
+  const br=btn((on?'Убрать разрыв перед ':'Новая страница с ')+'№ '+bar,()=>
+   updateExactPartCR01(id,'breaks',on?breaks.filter(n=>n!==bar):[...breaks,bar].sort((a,b)=>a-b)));
+  br.id='partBreak63';wrap.append(br);
+ }
+ const preview=btn('Печать партии / PDF',()=>{
+  try{previewPart63(id)}catch(e){toast(e.message)}
+ });
+ preview.id='partPrint63';
+ const back=btn('К полной партитуре',()=>selectExactPartCR01(null));back.id='partBack63';
+ wrap.append(preview,back);
+}
+function restSign63(event,x,y){
+ const type=event.written?.type,group=el('g',{'data-exact49':event.id,transform:'translate('+x+' '+y+')',fill:'#111'});
+ const flags=['eighth','16th','32nd','64th'].indexOf(type)+1;
+ if(flags){
+  group.append(el('path',{d:'M6 -10 L-2 '+(3+flags*6),stroke:'#111','stroke-width':2}));
+  for(let i=0;i<flags;i++){
+   const a=6-8*i/(flags+2);
+   group.append(el('path',{d:'M'+a+' '+(-10+6*i)+' q-4 6 -10 2 q-2 -5 3 -4 q3 1 2 4 Z'}));
+  }
+ }else if(type==='quarter'){
+  group.append(el('path',{d:'M-4 -15 L5 -5 L0 1 L6 8 Q-6 3 1 15 Q-12 5 0 5 L-5 -1 L0 -7 Z'}));
+ }else if(type==='half'||type==='whole'){
+  group.append(el('rect',{x:-7,y:type==='whole'?-10:-5,width:14,height:5}));
+ }else group.append(el('text',{x:-12,y:-28,'font-size':13},'R '+event.duration.join('/')));
+ for(let i=0;i<(event.written?.dots||0);i++)group.append(el('circle',{cx:12+6*i,cy:-5,r:2}));
+ return group;
+}
+function previewPart63(id){
+ if(activeExactPartCR01()!==id)throw Error('Заново выберите партию.');
+ const cfg=exactPartSettingsCR01(id),study=study49(p),{model,items,meters}=study;
+ const name=exactPartsCR01().find(r=>r.id===id).name;
+ const lanes=[...new Set(items.filter(n=>n.partId===id).map(n=>n.lane))];
+ const height=300*lanes.length;
+ const doc=doc49(study.xml),part=[...doc.querySelectorAll('part')].find(n=>n.id===id);
+ if(!part||[...part.querySelectorAll('clef')].some(c=>c.querySelector('sign')?.textContent!=='G'||c.querySelector('line')?.textContent!=='2'||c.querySelector('clef-octave-change'))||
+    [...part.querySelectorAll('fifths,alter')].some(n=>Number(n.textContent)!==0)||part.querySelector('accidental,unpitched'))
+  throw Error('Печать пока поддерживает скрипичный ключ и натуральные ноты.');
+ const {pages,rows,bars}=systems64(study,id,cfg,height);
+ // Reuse the score renderer in a temporary measurement surface. Never change
+ // the displayed score, selection or the authored MusicXML.
+ const source=el('svg',{style:'position:absolute;visibility:hidden;left:0;top:0;pointer-events:none'});
+ document.body.append(source);
+ try{
+ render49({svg:source,bars});
+ const events=new Map(model.events.filter(e=>e.partId===id).map(e=>[e.id,e]));
+ // Each bar has a fixed vertical band. Split ties are already separate paths.
+ let skipStem=false;
+ for(const child of source.children){
+  if(skipStem){skipStem=false;if(child.localName==='line')continue}
+  const b=child.getBBox(),bar=Math.floor((b.y+b.height/2)/height),row=rows[bar];
+  if(!row||b.y<bar*height||b.y+b.height>(bar+1)*height)throw Error('Объект выходит за границы системы.');
+  const copy=child.cloneNode(true),event=events.get(child.dataset.exact49);
+  if(copy.getAttribute('fill')==='#126bd7')copy.setAttribute('fill','#222');
+  if(event){
+   events.delete(event.id);
+   const type=event.written?.type;
+   if(copy.localName==='ellipse'&&['whole','half'].includes(type)){
+    copy.setAttribute('fill','white');copy.setAttribute('stroke','#222');copy.setAttribute('stroke-width',2);
+    if(type==='whole'&&child.nextElementSibling?.localName==='line')skipStem=true;
+   }
+   if(copy.localName==='text'){
+    row.append(restSign63(event,+child.getAttribute('x'),+child.getAttribute('y')-6));
+    continue;
+   }
+  }
+  if(copy.localName==='text'){
+   const x=Number(copy.getAttribute('x')),y=Number(copy.getAttribute('y'));
+   if(x===24&&copy.textContent.startsWith('𝄞')){
+    if(!bars[bar].first)continue;
+    // Vector G clef: independent of installed music fonts.
+    row.append(el('path',{transform:'translate(39 '+(y+6)+')',fill:'none',stroke:'#161616','stroke-width':2.4,
+     d:'M-4 6 C-13 -4 3 -13 8 -3 C16 14 -15 17 -13 -2 C-12 -15 12 -22 2 -39 C-9 -32 4 -6 5 15 C6 25 -7 24 -6 18'}));
+    meters[bar].split('/').forEach((v,i)=>row.append(el('text',{x:84,y:y-7+i*20,'font-size':20,'font-weight':'bold','text-anchor':'middle'},v)));
+    continue;
+   }
+   if(x===20){
+    const lane=lanes[Math.floor(y/300)%lanes.length];
+    const e=model.events[items.findIndex(n=>n.lane===lane)];
+    const start=study.map.at(bar,0),end=bar+1<meters.length?study.map.at(bar+1,0):study.map.end;
+    const marks=study.clock.points.filter(t=>t.at.cmp(start)>=0&&t.at.cmp(end)<0)
+     .map(t=>'BPM '+t.bpm+(t.at.eq(start)?'':' (+'+t.at.sub(start)+' Q)'));
+    const {left,first,end:right}=bars[bar];
+    const info=first?' · стан '+e.staff+' · голос '+e.voice:'';
+    copy.textContent='№ '+(bar+1)+info;
+    copy.setAttribute('x',left+3);copy.setAttribute('y',y-15);
+    copy.setAttribute('font-size',12);
+    if(marks.length){
+     const label=marks.join(', ');
+     if(label.length*7>right-left)throw Error('Слишком много обозначений темпа. Уменьшите число тактов в системе.');
+     row.append(el('text',{x:left+3,y:y+17,'font-size':12},label));
+    }
+   }else if(b.width>66){
+    if(b.width>130)throw Error('Слишком длинный текст для ячейки партии.');
+    copy.setAttribute('textLength',66);copy.setAttribute('lengthAdjust','spacingAndGlyphs');
+   }
+  }
+  row.append(copy);
+ }
+ if(events.size)throw Error('Не все ноты партии доступны для печати.');
+ }finally{source.remove()}
+ const popup=window.open('','_blank');
+ if(!popup)throw Error('Разрешите открытие окна предпросмотра.');
+ const d=popup.document;
+ d.title=name+' — '+(p.title||'Sonata Studio');
+ const style=d.createElement('style');
+ style.textContent='@page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#ddd;color:#161616;font:11pt Arial,sans-serif}nav{position:sticky;top:0;padding:12px;background:#222;color:white}button{font:inherit;padding:6px 12px;margin-right:10px}section{background:white;margin:6mm auto;width:210mm;height:296mm;padding:13mm;break-inside:avoid}section+section{break-before:page}header{height:26mm;border-bottom:1px solid #888;overflow-wrap:anywhere}strong{font-size:15pt}svg{display:block;margin:4mm auto 0}footer{text-align:right;margin-top:2mm}@media print{nav{display:none}body{background:white}section{margin:0}}';
+ d.head.append(style);
+ const nav=d.createElement('nav'),print=d.createElement('button');
+ print.textContent='Печать / Сохранить PDF';print.onclick=()=>popup.print();
+ nav.append(print,'A4 · 100% · отключите колонтитулы браузера');d.body.append(nav);
+ pages.forEach((systems,i)=>{
+  const sheet=d.createElement('section'),header=d.createElement('header'),title=d.createElement('strong'),footer=d.createElement('footer');
+  const trans=study.transposeMap?.staff(id,0,1).transpose.chromatic;title.textContent=name+' · '+id+(trans===-2?' · B♭ (−2)':trans===-7?' · F (−7)':'');header.append(title,d.createElement('br'),p.title||'Sonata Studio');
+  footer.textContent=(i+1)+' / '+pages.length;
+  sheet.append(header,...systems,footer);d.body.append(sheet);
+ });
+ if([...d.querySelectorAll('header,section')].some(n=>n.scrollHeight>n.clientHeight+1)){
+  popup.close();throw Error('Заголовок или система не помещается на A4.');
+ }
+}
+
+// A4 units are shared by all bars of a system. Density changes spacing,
+// never glyph width, event time, or the number of written events.
+function systems64(study,id,cfg,height){
+ const {meters,model,items}=study,groups=[],bars=[],pages=[],rows=[];
+ const available=1120*100/cfg.scale;
+ const costs=meters.map((meter,bar)=>{
+  const slots=new Map();
+  model.events.forEach((e,i)=>{
+   if(e.partId!==id||e.bar!==bar)return;
+   const key=e.start.join('/');
+   const room=cfg.durations?72:cfg.lyrics&&items[i].lyric?70:46;
+   slots.set(key,Math.max(slots.get(key)||0,room+4*(e.written?.dots||0)));
+  });
+  return Math.max(80,[...slots.values()].reduce((a,b)=>a+b,0));
+ });
+ for(let i=0;i<meters.length;i++){
+  let g=groups.at(-1);
+  const force=cfg.breaks?.includes(i+1);
+  if(!g||force||meters[i]!==meters[i-1]||g.indices.length>=Math.min(cfg.columns||4,cfg.limit||6)||
+     g.size+costs[i]+36>available){
+   g={indices:[],size:120,force};groups.push(g);
+  }
+  g.size+=costs[i]+36;g.indices.push(i);
+ }
+ let used=0,count=0;
+ for(const [system,g] of groups.entries()){
+  const units=Math.max(available,g.size+12);
+  const mm=180*height/units;
+  if(units>1500||mm+4>238)throw Error('Слишком плотная система для A4. Уменьшите масштаб или число голосов.');
+  if(!pages.length||g.force||used+mm+4>238||count+g.indices.length>(cfg.limit||Infinity)){
+   pages.push([]);used=count=0;
+  }
+  const svg=el('svg',{viewBox:'0 0 '+units+' '+height,width:'180mm',height:mm+'mm','data-bars64':g.indices.map(i=>i+1).join(',')});
+  pages.at(-1).push(svg);used+=mm+4;count+=g.indices.length;
+  const spare=Math.min(units-g.size-12,g.size*0.85),total=g.indices.reduce((n,i)=>n+costs[i],0);
+  let left=18;
+  for(const [j,i] of g.indices.entries()){
+   const first=j===0,start=left+(first?112:30);
+   const end=start+costs[i]+6+spare*costs[i]/total;
+   bars.push({system,left,start,end,first});
+   const row=el('g',{transform:'translate(0 '+(-height*i)+')','data-bar64':i+1});
+   svg.append(row);rows.push(row);left=end;
+  }
+ }
+ return {pages,rows,bars};
+}
 
 /* I52 read-only Score context; existing models, commands and input handlers untouched. */
 (()=>{
