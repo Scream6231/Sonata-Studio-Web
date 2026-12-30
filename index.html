@@ -3705,7 +3705,7 @@ function fileMenu(){let d=pop('file');d.append(btn('＋ Новый проект'
 function printScore(){if(window.SonataAndroid?.printScore)window.SonataAndroid.printScore();else window.print()}
 function download(data,ext,mime,title=p.title){let blob=new Blob([data],{type:mime});if(window.SonataAndroid?.save){let reader=new FileReader();reader.onload=()=>window.SonataAndroid.save((title.replace(/[\\/:*?"<>|]/g,'_')||'score')+'.'+ext,mime,String(reader.result).split(',')[1]);reader.readAsDataURL(blob);return}let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(title.replace(/[\\/:*?"<>|]/g,'_')||'score')+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 const xml=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[x]));function pitchXML(m,e){let s=pitchSpelling(m,e);return `<pitch><step>${s.step}</step>${s.alter?`<alter>${s.alter}</alter>`:''}<octave>${s.octave}</octave></pitch>`}
-function musicXML(){if(p.exact49)return xml49(p.exact49);const index45=p.tracks.some(t=>t.scoreTiesI42?.length||t.events.some(e=>e.p.length))?tieAPI45.createTieMarkerIndex(p,tieOptions45(p)):null;let parts=scoreTrackIndices075().map(i=>p.tracks[i]),repeatMarks=scoreRepeatMarks(),b=barLen(p.meter),[num,den]=p.meter.split('/'),s=`<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="4.0"><work><work-title>${xml(p.title)}</work-title></work><identification><creator type="composer">${xml(p.author)}</creator></identification><part-list>`;parts.forEach((t,i)=>s+=`<score-part id="P${i+1}"><part-name>${xml(t.name)}</part-name><score-instrument id="P${i+1}I"><instrument-name>${xml(SOUNDS[t.sound][0])}</instrument-name></score-instrument><midi-instrument id="P${i+1}I"><midi-channel>${i%15+1+(i%15>=9?1:0)}</midi-channel><midi-program>${SOUNDS[t.sound][2]+1}</midi-program></midi-instrument></score-part>`);s+='</part-list>';parts.forEach((t,i)=>{s+=`<part id="P${i+1}">`;for(let j=0;j<p.bars;j++){let start=barStart(j),end=barStart(j+1),b=end-start;s+=`<measure number="${j+1}"${b!==barLen(meterAtBar(j))?' implicit="yes"':''}>`;const br=effectiveScoreLayout().breaks.find(x=>x.bar===j);if(br)s+=`<print ${br.kind==="page"?"new-page":"new-system"}="yes"/>`;if(j===0)s+=`<attributes><divisions>${PPQ}</divisions><key><fifths>${keyFifths()}</fifths><mode>${keyMode()}</mode></key><time><beats>${num}</beats><beat-type>${den}</beat-type></time>${scoreClefXML(t.clef)}</attributes>${i===0&&!p.scoreTempoInitialUnspecifiedI38?tempoDirection(p.tempo):''}`;if(j>0){let k=cleanKeyMap(p).find(x=>x.bar===j),m=meterAtBar(j)!==meterAtBar(j-1)?meterAtBar(j).split("/"):null;if(k||m)s+=`<attributes>${k?`<key><fifths>${k.fifths}</fifths><mode>${k.mode}</mode></key>`:""}${m?`<time><beats>${m[0]}</beats><beat-type>${m[1]}</beat-type></time>`:""}</attributes>`}if(i===0&&j>0){let tempo=cleanTempoMap(p).find(x=>x.bar===j);if(tempo)s+=tempoDirection(tempo.bpm,j)}s+=(i===0?tempoEventsXMLI38(j):'')+scoreRepeatXML(repeatMarks[j],true)+rangeDirections(t,start,end)+scoreDirectionXML(t,start,end);let measured=measureEvents(t.events,start,end),beams=beamXMLMap(measured),voices=notationVoices(measured);for(let [vi,voice] of voices.entries()){if(vi)s+=`<backup><duration>${b}</duration></backup>`;let written=gaps(voice,start,end),marks=new Map();for(let group of tupletGroups(written))if(group.complete){marks.set(group.events[0],{start:true});marks.set(group.events.at(-1),{stop:true})}let previous=null;for(let e of written){let dur=rhythmicXML(e),sameChord=!!(previous&&voiceNumber(e)&&e.p.length&&previous.p.length&&previous.t===e.t&&previous.d===e.d);if(e.p.length&&!sameChord)s+=dynamicXML(e,vi+1)+graceXML(e,vi+1);let pitches=e.p.length?e.p:[null];for(let [k,m] of pitches.entries()){const tags45=xmlTiePitch45(index45,e,m);s+=`<note${tags45.attr}${m===null?'':` dynamics="${xmlVelocityI3(e.v)}"`}>${k||sameChord?'<chord/>':''}${m===null?'<rest/>':pitchXML(m,e)}<duration>${e.d}</duration>${tags45.sound}<voice>${vi+1}</voice>${dur}${m!==null&&stemDirection(e)?`<stem>${stemDirection(e)}</stem>`:''}${k===0?(beams.get(e)||''):''}${notationXML({...e,tieIn:false,tieOut:false,articulation:e.tieIn?null:e.articulation,ornament:e.tieIn?null:e.ornament},k===0?marks.get(e):null,tags45.notation+phraseXML(t,e,k,vi+1))}${lyricsXML827(e,k)}</note>`}previous=e}}s+=scoreRepeatXML(repeatMarks[j],false)+'</measure>'}s+='</part>'});return s+'</score-partwise>'}
+function musicXML(){if(p.exact49)return xml49(p.exact49);const index45=p.tracks.some(t=>t.scoreTiesI42?.length||t.events.some(e=>e.p.length))?tieAPI45.createTieMarkerIndex(p,tieOptions45(p)):null;let parts=scoreTrackIndices075().map(i=>p.tracks[i]),repeatMarks=scoreRepeatMarks(),b=barLen(p.meter),[num,den]=p.meter.split('/'),s=`<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="4.0"><work><work-title>${xml(p.title)}</work-title></work><identification><creator type="composer">${xml(p.author)}</creator></identification><part-list>`;parts.forEach((t,i)=>s+=`<score-part id="${sourcePartXml72(t,i)}"><part-name>${xml(t.name)}</part-name><score-instrument id="P${i+1}I"><instrument-name>${xml(SOUNDS[t.sound][0])}</instrument-name></score-instrument><midi-instrument id="P${i+1}I"><midi-channel>${i%15+1+(i%15>=9?1:0)}</midi-channel><midi-program>${SOUNDS[t.sound][2]+1}</midi-program></midi-instrument></score-part>`);s+='</part-list>';parts.forEach((t,i)=>{s+=`<part id="${sourcePartXml72(t,i)}">`;for(let j=0;j<p.bars;j++){let start=barStart(j),end=barStart(j+1),b=end-start;s+=`<measure number="${j+1}"${b!==barLen(meterAtBar(j))?' implicit="yes"':''}>`;const br=effectiveScoreLayout().breaks.find(x=>x.bar===j);if(br)s+=`<print ${br.kind==="page"?"new-page":"new-system"}="yes"/>`;if(j===0)s+=`<attributes><divisions>${PPQ}</divisions><key><fifths>${keyFifths()}</fifths><mode>${keyMode()}</mode></key><time><beats>${num}</beats><beat-type>${den}</beat-type></time>${scoreClefXML(t.clef)}</attributes>${i===0&&!p.scoreTempoInitialUnspecifiedI38?tempoDirection(p.tempo):''}`;if(j>0){let k=cleanKeyMap(p).find(x=>x.bar===j),m=meterAtBar(j)!==meterAtBar(j-1)?meterAtBar(j).split("/"):null;if(k||m)s+=`<attributes>${k?`<key><fifths>${k.fifths}</fifths><mode>${k.mode}</mode></key>`:""}${m?`<time><beats>${m[0]}</beats><beat-type>${m[1]}</beat-type></time>`:""}</attributes>`}if(i===0&&j>0){let tempo=cleanTempoMap(p).find(x=>x.bar===j);if(tempo)s+=tempoDirection(tempo.bpm,j)}s+=(i===0?tempoEventsXMLI38(j):'')+scoreRepeatXML(repeatMarks[j],true)+rangeDirections(t,start,end)+scoreDirectionXML(t,start,end);let measured=measureEvents(t.events,start,end),beams=beamXMLMap(measured),voices=notationVoices(measured);for(let [vi,voice] of voices.entries()){if(vi)s+=`<backup><duration>${b}</duration></backup>`;let written=gaps(voice,start,end),marks=new Map();for(let group of tupletGroups(written))if(group.complete){marks.set(group.events[0],{start:true});marks.set(group.events.at(-1),{stop:true})}let previous=null;for(let e of written){let dur=rhythmicXML(e),sameChord=!!(previous&&voiceNumber(e)&&e.p.length&&previous.p.length&&previous.t===e.t&&previous.d===e.d);if(e.p.length&&!sameChord)s+=dynamicXML(e,vi+1)+graceXML(e,vi+1);let pitches=e.p.length?e.p:[null];for(let [k,m] of pitches.entries()){const tags45=xmlTiePitch45(index45,e,m),sourceAttr73=sourceNoteXml72(t,e,m,tags45.attr);s+=`<note${sourceAttr73}${m===null?'':` dynamics="${xmlVelocityI3(e.v)}"`}>${k||sameChord?'<chord/>':''}${m===null?'<rest/>':pitchXML(m,e)}<duration>${e.d}</duration>${tags45.sound}<voice>${vi+1}</voice>${dur}${sourceSignXml73(t,e,m,sourceAttr73)}${m!==null&&stemDirection(e)?`<stem>${stemDirection(e)}</stem>`:''}${k===0?(beams.get(e)||''):''}${notationXML({...e,tieIn:false,tieOut:false,articulation:e.tieIn?null:e.articulation,ornament:e.tieIn?null:e.ornament},k===0?marks.get(e):null,tags45.notation+phraseXML(t,e,k,vi+1))}${lyricsXML827(e,k)}</note>`}previous=e}}s+=scoreRepeatXML(repeatMarks[j],false)+'</measure>'}s+='</part>'});return s+'</score-partwise>'}
 function importXML(raw){if(/<actual-notes[^>]*>\s*(7|21)\s*</.test(raw))return read49(raw);let doc=new DOMParser().parseFromString(raw,'application/xml');if(doc.querySelector('parsererror')||doc.documentElement.localName!=='score-partwise')throw Error('Требуется MusicXML score-partwise');let q=project('solo');q.tracks=[];q.keyFifths=+(doc.querySelector('key > fifths')?.textContent||0);q.keyFifths=keyFifths(q);q.keyMode=doc.querySelector('key > mode')?.textContent==='minor'?'minor':'major';q.title=doc.querySelector('work-title,movement-title')?.textContent||'Импорт MusicXML';q.author=doc.querySelector('creator[type="composer"]')?.textContent||'';q.tempo=100;q.tempoMap=[];let first=doc.querySelector('time');q.meter=first?`${first.querySelector('beats')?.textContent}/${first.querySelector('beat-type')?.textContent}`:'4/4';if(!supportedMeters().includes(q.meter))throw Error('Размер MusicXML не поддерживается');let b=barLen(q.meter), warns=new Set();readXMLKeys(doc,q,warns);readXMLMeters(doc,q);readActualBars829(doc,q);readBreaks827(doc,q);for(let part of doc.documentElement.children){if(part.localName!=='part')continue;let id=part.getAttribute('id'),meta=[...doc.querySelectorAll('score-part')].find(x=>x.getAttribute('id')===id),name=meta?.querySelector('part-name')?.textContent||'Инструмент',program=+(meta?.querySelector('midi-program')?.textContent||1)-1,sound=Object.keys(SOUNDS).find(k=>SOUNDS[k][2]===program)||'piano', tracks=new Map(),velocitiesI3=new Map(),div=1;for(let [j,measure] of [...part.children].filter(x=>x.localName==='measure').entries()){q.bars=Math.max(q.bars,j+1);let start=barStart(j,q),b=barStart(j+1,q)-start,at=0,prev=new Map(),dynAt=new Map(),graces=new Map(), attrs=measure.querySelector('attributes');if(attrs){let time=attrs.querySelector('time');if(time&&`${time.querySelector('beats')?.textContent}/${time.querySelector('beat-type')?.textContent}`!==meterAtBar(j,q))throw Error('Несовпадающий размер MusicXML');for(let clef of attrs.querySelectorAll('clef')){let sn=clef.getAttribute('number')||'1';if(!tracks.has(sn))tracks.set(sn,track(name,sound,importScoreClef(clef)))}}for(let x of measure.children){
  // Follow divisions in document order, just as readActualBars829 does.
  if(x.localName==='attributes'){
@@ -4206,18 +4206,227 @@ function preview48(){
  };
 }
 
+// Source is always the authored XML. Never infer sounding pitch from ink.
+const signs67=['flat','natural','sharp'];
+// Preserve I58 multi-part and natural-note scope. Altered transposing
+// parts must pass both the written-sign checks and the transpose adapter.
+function signedTransposition71(doc){
+ return !!doc.querySelector('alter,accidental')||[...doc.querySelectorAll('key')].some(k=>
+  k.querySelector('fifths')?.textContent.trim()!=='0'||k.querySelector('mode')?.textContent.trim()==='minor')
+}
+function spelling67(doc){
+ const transposing=doc.querySelector('transpose');
+ if(transposing&&!signedTransposition71(doc)||!doc.querySelector('alter,accidental,key'))return null;
+ if(transposing&&(doc.querySelector('backup,tie,tied,time-modification,tuplet')||
+    new Set([...doc.querySelectorAll('note')].map(n=>n.querySelector('voice')?.textContent.trim()||'1')).size!==1))
+  throw Error('Знаки с транспозицией: один голос без лиг и групп');
+ const all=s=>[...doc.querySelectorAll(s)];
+ const fail=()=>{throw Error('Знаки · нужны один голос или голоса 1 и 2 с обычными ключевыми знаками −7…7 в начале такта, скрипичный ключ, без аккордов. Проверьте step, alter и accidental.')};
+ if(doc.doctype&&doc.doctype.internalSubset||all('*').some(n=>n.namespaceURI)||all('part').length!==1||doc.querySelector('multiple-rest,ending,segno,coda,staff-change,chord,cue,repeat,staff-details,staff-tuning,accidental-mark')||
+    all('staff,staves').some(n=>n.textContent.trim()!=='1'))fail();
+ for(const k of all('clef')){
+  if(k.attributes.length||k.closest('measure')!==doc.querySelector('part > measure')||
+     k.closest('attributes')!==k.closest('measure').firstElementChild||
+     [...k.children].map(n=>n.localName).join()!=='sign,line'||
+     k.children[0].textContent!=='G'||k.children[1].textContent!=='2')fail()
+
+ }
+ if(all('alter').some(n=>!n.matches('note > pitch > alter'))||all('accidental').some(n=>!n.matches('note > accidental')))fail();
+ if(all('key').some(k=>!k.matches('part > measure > attributes > key')))fail();
+ const keys=keyPlan68(doc,fail);
+
+ const ink=all('note').map(n=>{
+
+  const pitch=n.querySelector('pitch'),explicit=n.querySelector('accidental');
+  if(!pitch){if(explicit)fail();return null}
+  if(n.querySelector('rest')||n.querySelectorAll('pitch').length!==1||n.querySelectorAll('accidental').length>1||
+     !/^step,(alter,)?octave$/.test([...pitch.children].map(t=>t.localName).join()))fail();
+  const step=pitch.firstElementChild.textContent,oct=pitch.lastElementChild.textContent,value=pitch.querySelector('alter')?.textContent.trim()??'0';
+  if(!/^[A-G]$/.test(step)||!/^\d$/.test(oct)||!/^[-+]?[01](\.0+)?$/.test(value))fail();
+  const pos=Number(oct)*7+'CDEFGAB'.indexOf(step);
+  if(pos<26||pos>40)throw Error('Знаки · диапазон записи A3–A5');
+  const alt=Number(value),key=step+oct,sign=signs67[alt+1];
+  if(explicit&&([...explicit.attributes].some(a=>a.name!=='parentheses'||a.value!=='yes')||explicit.textContent.trim()!==sign))fail();
+  return {alt,key,step,explicit:!!explicit,courtesy:explicit?.getAttribute("parentheses")==="yes"}
+ })
+ return {ink,keys68:keys}
+}
+function ink67(draw,x,y,sign,id,isKey=false,courtesy=false){
+ if(!sign)return;
+ const d={sharp:'M-2 -10V11 M2 -11V10 M-5 -2L5 -5 M-5 5L5 2',flat:'M-3 -13V6 Q7 0 3 -3 Q0 -5 -3 0',natural:'M-3 -11V5L3 3V-5L-3 -3 M3 3V11'};
+ draw('path',{[isKey?'data-key68':'data-sign67']:sign,'data-owner67':id,...(courtesy?{'data-courtesy70':'1'}:{}),d:d[sign]+(courtesy?' M-6 -12Q-12 0 -6 12 M6 -12Q12 0 6 12':''),transform:'translate('+(x-(courtesy?22:18))+' '+y+')',fill:'none',stroke:'#111','stroke-width':1.7})
+}
+function changeSign67(alt){
+ const x=p.exact49,doc=doc49(x.template),n=doc.querySelectorAll('note')[index49()],pitch=n.querySelector('pitch');
+ if(!pitch)return toast('Выберите ноту');
+ const set=(parent,tag,value,before)=>{
+  const t=parent.querySelector(tag)||parent.insertBefore(doc.createElement(tag),before);
+  t.textContent=value
+ };
+ const g=study49(p),i=index49(),tail=g.graph.edges.some(([,b])=>b===i);
+ if(g.graph.edges.some(edge=>edge.includes(i))&&g.ink[i].alt!==alt)return toast('Сначала снимите связующую лигу');
+ if(!tail)set(pitch,'alter',alt,pitch.querySelector('octave'));
+ set(n,'accidental',signs67[alt+1],n.querySelector('time-modification,stem,notehead,staff,beam,notations,lyric'));
+ if(tail)n.querySelector('accidental').setAttribute('parentheses','yes');
+ const next={...x,template:serialize49(doc)};
+ try{study49({exact49:next})}catch(e){return toast(e.message)}
+ stop();begin();p.exact49=next;sync();autoSave()
+}
+function openSigns67(){
+ closePop();
+ const input=document.createElement('input');input.type='file';input.accept='.xml,.musicxml,.mxl';
+ input.onchange=async()=>{
+  const file=input.files[0];if(!file)return;
+  const seq=++openScoreSeq096,projectRef=p;
+  try{
+   const compressed=/\.mxl$/i.test(file.name),limit=524288;
+   if(file.size>(compressed?2*1024*1024:limit))throw Error('Точная партия: XML до 512 КиБ, MXL до 2 МиБ');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   const raw=compressed?await unpackMusicXml096(bytes,limit,true):decodeScoreText096(bytes);
+   if(seq!==openScoreSeq096||p!==projectRef)return;
+   if(raw.length>limit)blocked49();
+   if(!spelling67(doc49(raw)))throw Error('Нужен MusicXML с key, alter или accidental');
+   load(read49(raw))
+  }catch(e){if(seq===openScoreSeq096&&p===projectRef)toast(e.message)}
+ };
+ input.click()
+}
+
+// Traditional G-clef positions in half staff spaces from the top line.
+function signature68(fifths){
+ const sharp=fifths>0;
+ return [...(sharp?'FCGDAEB':'BEADGCF').slice(0,Math.abs(fifths))].map((step,i)=>({
+  step,alt:Math.sign(fifths),line:(sharp?[0,3,-1,2,5,1,4]:[4,1,5,2,6,3,7])[i]
+ }))
+}
+function keyPlan68(doc,fail){
+ let fifths=0;
+ return [...doc.querySelectorAll('part > measure')].map(bar=>{
+  const keys=bar.querySelectorAll('key'),before=fifths;
+  if(keys.length>1)fail();
+  if(keys.length){
+   const k=keys[0],f=k.firstElementChild;
+   if(k.parentNode!==bar.firstElementChild||!k.parentNode.matches('attributes')||k.attributes.length||
+      !/^fifths(,mode)?$/.test([...k.children].map(n=>n.localName).join())||
+      [...k.children].some(n=>n.attributes.length||n.children.length)||
+      !/^[+-]?[0-7]$/.test(f.textContent.trim())||
+      k.children[1]&&!/^(major|minor)$/.test(k.children[1].textContent.trim()))fail();
+   fifths=Number(f.textContent)
+  }
+  const signs=signature68(fifths),defaults=new Map(signs.map(s=>[s.step,s.alt]));
+  const cancel=signature68(before).filter(s=>defaults.get(s.step)!==s.alt).map(s=>({...s,alt:0}));
+  const glyphs=[...cancel,...signs];
+  return {fifths,defaults,glyphs,changed:before!==fifths,width:glyphs.length*14}
+ })
+}
+function keyPicker68(){
+ const a=study49(p),bar=a.model.events[index49()].bar;
+ const field=select(Array.from({length:15},(_,i)=>[String(i-7),'Т. '+(bar+1)+' · '+(i===7?'без знаков':Math.abs(i-7)+(i>7?'♯':'♭'))]),String(a.keys68[bar].fifths));
+ field.id='key68';field.title='Ключевые знаки с начала такта до следующей смены. Звук не меняется';
+ field.onchange=()=>{
+  const x=p.exact49,doc=doc49(x.template),m=doc.querySelectorAll('part > measure')[bar];
+  let attrs=m.firstElementChild;
+  if(!attrs.matches('attributes')){attrs=doc.createElement('attributes');m.prepend(attrs)}
+  let key=attrs.querySelector('key');
+  if(!key){
+   key=doc.createElement('key');key.append(doc.createElement('fifths'));
+   attrs.insertBefore(key,attrs.querySelector('time,staves,part-symbol,instruments,clef,staff-details,transpose,directive,measure-style'))
+  }
+  key.querySelector('fifths').textContent=field.value;
+  const next={...x,template:serialize49(doc)};
+  try{if(!study49({exact49:next}).ink)throw Error('Для перехода к нулевому ключу в этой партии задайте явный знак ноты');}catch(e){field.value=String(a.keys68[bar].fifths);return toast(e.message)}
+  stop();begin();p.exact49=next;sync();autoSave()
+ };
+ return field
+}
+
+// Resolve simultaneous attacks against one snapshot. The editor and split
+// systems read per-line signs; shared print reads the physical staff context.
+function resolve69(ink,keys,model,doc,refuse,graph){
+ const Q=exact48.Q,events=model.events,voices=new Set(events.map(e=>e.voice));
+ const dual=voices.size===2;
+ if(voices.size>2||dual&&(!voices.has('1')||!voices.has('2')||model.groups.length||
+    !doc.querySelector('backup')||events.some(e=>!['quarter','half','eighth','16th'].includes(e.written?.type)||e.written.dots||e.timeModification))||
+    !dual&&doc.querySelector('backup'))refuse('знаки: один голос или два голоса 1 и 2 с простыми длительностями и backup');
+ const continuations=new Map(),pending=new Map();
+ if(doc.querySelector('tie,tied')){
+  if(model.groups.length||doc.querySelector('tie:not(note > tie),tied:not(note > notations > tied)'))refuse('неподдерживаемая запись лиги');
+  for(const n of doc.querySelectorAll('note')){
+   const types=tag=>[...n.querySelectorAll(tag)].map(t=>{
+    const type=t.getAttribute('type');
+    if(t.attributes.length!==1||!['start','stop'].includes(type))refuse('нужна простая лига start/stop');
+    return type
+   }).sort().join('/');
+   if(types('tie')!==types('tied'))refuse('не совпадают звуковая и графическая лиги')
+  }
+  for(const [a,b] of graph.edges){
+   if(!ink[a]||!ink[b]||ink[a].key!==ink[b].key||ink[a].alt!==ink[b].alt||
+      events[a].staff!==events[b].staff||events[a].voice!==events[b].voice||
+      !Q.from(events[a].start).add(events[a].duration).eq(events[b].start))refuse('лига требует смежных одинаково записанных нот одного голоса');
+   if(doc.querySelector('lyric')&&['A3','B3','C4'].includes(ink[b].key))refuse('низкая лига рядом с текстом');
+   continuations.set(b,a)
+  }
+ }
+ const order=events.map((e,i)=>({e,i,t:Q.from(e.start)})).sort((a,b)=>a.t.cmp(b.t));
+ const ends=new Map(),lines=new Map(),staff=new Map();
+ let split=false;
+ for(let j=0;j<order.length;){
+  const batch=new Map(),time=order[j].t;
+  while(j<order.length&&order[j].t.eq(time)){
+   const {i,e}=order[j++],a=ink[i];
+   if(ends.get(e.voice)?.cmp(time)>0)refuse('перекрытие внутри одного голоса');
+   ends.set(e.voice,time.add(e.duration));
+   if(!a)continue;
+   const key=[e.bar,e.staff,a.key].join('/'),line=key+'/'+e.voice;
+   const base=keys[e.bar].defaults.get(a.step)??0;
+   if(continuations.has(i)){
+    a.sign=a.explicit?signs67[a.alt+1]:null;
+    if(events[continuations.get(i)].bar!==e.bar)pending.set(line,a.alt);
+    continue
+   }
+   if(pending.has(line)&&pending.get(line)!==a.alt&&a.alt===base&&!a.explicit){
+    a.courtesy=true;a.sign=signs67[a.alt+1]
+   }
+   pending.delete(line);
+   a.sign??=a.explicit||(lines.get(line)??base)!==a.alt?signs67[a.alt+1]:null;
+   lines.set(line,a.alt);
+   if(!batch.has(key))batch.set(key,[]);
+   batch.get(key).push({a,voice:e.voice,base})
+  }
+  for(const [key,attacks] of batch){
+   const prev=staff.get(key),alt=attacks[0].a.alt;
+   const conflict=attacks.some(n=>n.a.alt!==alt);
+   split||=conflict;
+   for(const {a,voice,base} of attacks){
+    const changed=(prev?.alt??base)!==a.alt;
+    const repeat=prev&&prev.voice!==voice&&a.alt!==base;
+    a.sharedSign=conflict||prev?.conflict||a.explicit||changed||repeat?signs67[a.alt+1]:null
+   }
+   staff.set(key,{alt,conflict,voice:attacks.length===1?attacks[0].voice:null})
+  }
+ }
+ return dual?{split}:null
+}
+
 // I58: limited exact transposing instruments. Source XML retains written spelling;
  // a single parsed map supplies the canonical sounding pitch for all playback/DAW projections.
 function transposeMap58(doc){
  if(![...doc.getElementsByTagName('*')].some(n=>n.localName==='transpose'))return null;
  const fail=m=>{throw Error('Транспонирующие инструменты: '+m)};
- if(doc.doctype||[...doc.getElementsByTagName('*')].some(n=>n.namespaceURI)||doc.querySelector('multiple-rest,cue,grace,repeat,ending,segno,coda,alter,accidental,unpitched,harmony,figured-bass'))fail('сложные обозначения пока не поддерживаются');
+ const signed=signedTransposition71(doc);
+ if(signed){
+  const ts=doc.querySelectorAll('transpose');
+  if(ts.length!==1||ts[0].parentElement!==doc.querySelector('part > measure')?.firstElementChild||
+     [...ts[0].children].map(c=>c.localName).join()!=='diatonic,chromatic'||
+     ![-2,-7].includes(Number(ts[0].lastElementChild.textContent)))fail('со знаками доступны постоянные B♭ и F с явным diatonic и chromatic')
+ }
+ if(doc.doctype||[...doc.getElementsByTagName('*')].some(n=>n.namespaceURI)||doc.querySelector('multiple-rest,cue,grace,repeat,ending,segno,coda,concert-score,for-part,unpitched,harmony,figured-bass'))fail('сложные обозначения пока не поддерживаются');
  for(const sound of doc.querySelectorAll('sound'))if([...sound.attributes].some(a=>a.name!=='tempo'))fail('неподдерживаемая команда воспроизведения');
  for(const n of doc.querySelectorAll('transpose')){
   if(n.parentElement?.localName!=='attributes'||n.parentElement.parentElement?.localName!=='measure'||n.parentElement.parentElement.parentElement?.localName!=='part'||n.parentElement.parentElement.parentElement.parentElement!==doc.documentElement||n.parentElement.parentElement.previousElementSibling||n.attributes.length||[...n.children].some(c=>c.attributes.length))fail('только явная постоянная транспозиция в начале партии');
  }
  for(const clef of doc.querySelectorAll('clef'))if(clef.attributes.length||clef.children.length!==2||clef.querySelector('sign')?.textContent.trim()!=='G'||clef.querySelector('line')?.textContent.trim()!=='2')fail('только скрипичный ключ');
- for(const key of doc.querySelectorAll('key'))if(key.attributes.length||key.querySelector('fifths')?.textContent.trim()!=='0'||key.querySelector('mode')&&key.querySelector('mode').textContent.trim()!=='major')fail('только записанные ноты без ключевых знаков');
+ if(!signed)for(const key of doc.querySelectorAll('key'))if(key.attributes.length||key.querySelector('fifths')?.textContent.trim()!=='0'||key.querySelector('mode')&&key.querySelector('mode').textContent.trim()!=='major')fail('только записанные ноты без ключевых знаков');
  let map;try{map=exact48.parseMusicXMLTransposeMap(doc)}catch(e){fail(e.message)}
  for(const part of map.parts){
   if(part.staffCount!==1)fail('только один нотный стан в партии');
@@ -4232,8 +4441,8 @@ function timeline50(doc){
  const {Q,quarter,fromXMLUnits,MeasureMap,TempoMap,readTupletXML}=exact48;
  const all=(n,s)=>[...n.querySelectorAll(s)],parts=all(doc,'score-partwise > part');
  function refuse(reason){throw Error('Точные группы: '+reason)}
- const transposeMap=transposeMap58(doc);
- if(!parts.length||parts.length>8||(!transposeMap&&doc.querySelector('clef,key,transpose'))||doc.querySelector('parsererror,alter,accidental,slur,articulations,ornaments,grace,repeat,ending,unpitched,harmony,figured-bass,tuplet[type="continue"]'))refuse('неподдерживаемый состав партитуры, ключ, украшение или лига');
+ const transposeMap=transposeMap58(doc),{ink,keys68}=spelling67(doc)||{};
+ if(!parts.length||parts.length>8||(!ink&&!transposeMap&&doc.querySelector('clef,key,transpose'))||doc.querySelector('parsererror,slur,articulations,ornaments,grace,repeat,ending,unpitched,harmony,figured-bass,tuplet[type="continue"]'))refuse('неподдерживаемый состав партитуры, ключ, украшение или лига');
  if(all(doc,'note').length>256)refuse('больше 256 нот');
  const div=doc.querySelector('divisions')?.textContent.trim();
  if(!div||all(doc,'divisions').some(n=>n.textContent.trim()!==div))refuse('нужны единые divisions');
@@ -4298,7 +4507,7 @@ function timeline50(doc){
  if(hasCue&&(new Set(model.events.map(e=>JSON.stringify([e.partId,e.staff,e.voice]))).size!==1||
   model.events.some(e=>e.staff!==1)||model.events.some(e=>cueById.has(e.id)&&(e.chordOf||e.timeModification||model.membership.find(m=>m.id===e.id)?.groupIds.length))))refuse('cue: неоднозначная группа или голос');
 
- if((!model.groups.length&&!transposeMap&&!hasCue)||notes.length!==model.events.length||notes.length>256)refuse('проверьте группы и число нот');
+ if((!ink&&!model.groups.length&&!transposeMap&&!hasCue)||notes.length!==model.events.length||notes.length>256)refuse('проверьте группы и число нот');
  if(model.groups.some(g=>model.events.find(e=>e.id===g.startId).bar!==model.events.find(e=>e.id===g.endId).bar))refuse('группа через тактовую черту');
  const items=model.events.map((e,i)=>{
   const n=notes[i],pitch=n.querySelector('pitch'),start=Q.from(e.start);
@@ -4306,18 +4515,21 @@ function timeline50(doc){
   if(m!==null&&(!Number.isInteger(m)||m<48||m>84))refuse('диапазон C3–C6');
   const cue=cueById.get(e.id);
   if(cue&&(!e.written||m===null||!Q.from(cue.start).eq(e.start)||!Q.from(cue.duration).eq(e.duration)))refuse('cue: неподтверждённая высота или время');
-  let canonical=cue?null:m;
+  let canonical=cue||m===null?null:m+(ink?.[i]?.alt??0);
   if(transposeMap&&pitch){
    if(!e.written||!e.pitch)refuse('нужна явная записанная длительность и высота');
-   canonical=exact48.canonicalizeWrittenDTO({id:e.id,partId:e.partId,staffNumber:e.staff,measureIndex:e.bar,spelling:e.pitch,midi:m},transposeMap).midi;
+   const projection=exact48.canonicalizeWrittenDTO({id:e.id,partId:e.partId,staffNumber:e.staff,measureIndex:e.bar,spelling:e.pitch,midi:canonical},transposeMap);
+   if(ink&&Math.abs(projection.spelling.alter)>1)refuse('концертная запись требует двойной альтерации');
+   canonical=projection.midi;
   }
-  return {partId:e.partId,m:canonical,...(transposeMap||cue?{writtenMidi:m}:{}),...(cue?{cue:true,cueSnapshot:cue}:{}),at:clock.toSecondsNumber(start),end:clock.toSecondsNumber(start.add(Q.from(e.duration))),lane:[e.partId,e.staff,e.voice].join(' · '),lyric:all(n,'lyric text').map(t=>t.textContent).join(' / ')}
+  return {partId:e.partId,m:canonical,...(ink||transposeMap||cue?{writtenMidi:m}:{}),...(cue?{cue:true,cueSnapshot:cue}:{}),at:clock.toSecondsNumber(start),end:clock.toSecondsNumber(start.add(Q.from(e.duration))),lane:[e.partId,e.staff,e.voice].join(' · '),lyric:all(n,'lyric text').map(t=>t.textContent).join(' / ')}
  });
  if(hasCue&&!items.some(n=>n.m!==null))refuse('cue: нужна хотя бы одна звучащая нота');
  if(clock.toSecondsNumber(map.end)>120)refuse('длина больше двух минут');
  let graph;
  try{graph=graph51(model,items,notes,clock)}catch(e){refuse('связующая лига: '+e.message)}
- return {graph,clock,map,meters,model,items,tempo,meter:meters[0],...(transposeMap?{transposeMap}:{})}
+ const voices69=ink&&resolve69(ink,keys68,model,doc,refuse,graph);
+ return {ink,keys68,voices69,graph,clock,map,meters,model,items,tempo,meter:meters[0],...(transposeMap?{transposeMap}:{})}
 }
 // Exact lane: duration pairs only. Starts, engraving and playback are projections.
 function blocked49(){throw Error('Точные группы: доступны высота, точная длительность с паузой, история, воспроизведение, .sonata и MusicXML')}
@@ -4368,7 +4580,7 @@ function move49(step,delta=0){
   s.textContent=names[j%7];o.textContent=Math.floor(j/7);
   const after=12*(1+Math.floor(j/7))+[0,2,4,5,7,9,11][j%7];
   const {items,transposeMap}=study49(p);
-  const sounding=after+(transposeMap?.staff(model.events[i].partId,model.events[i].bar,model.events[i].staff).transpose.chromatic??0);
+  const sounding=after+Number(n.querySelector("alter")?.textContent||0)+(transposeMap?.staff(model.events[i].partId,model.events[i].bar,model.events[i].staff).transpose.chromatic??0);
   if(items.some((v,k)=>k!==i&&v.lane===items[i].lane&&v.at===items[i].at&&v.m===sounding))return toast('Этот тон уже есть в аккорде');
   const next={...x,template:serialize49(doc)};
   try{study49({exact49:next})}catch(e){return toast(e.message)}begin();p.exact49=next;autoSave()
@@ -4380,14 +4592,15 @@ function render49(print64){
  const svg=print64?.svg||$('score'),analysis=study49(p),{items,model,meters,transposeMap}=analysis;
  const allLanes=[...new Set(items.map(n=>n.lane))],lanes=print64?.shared?[items.find(n=>n.partId===activeExactPartCR01()).lane]:[...new Set(items.filter((n,i)=>visibleExactEventCR01(model.events[i])).map(n=>n.lane))],row=300,system=row*lanes.length,localLayout=exactPartSettingsCR01();
  svg.setAttribute('data-exact-layout-scale',String(localLayout.scale));
+ if(analysis.voices69)lanes.sort();
  const slots=meters.map((_,bar)=>[...new Set(model.events.filter(e=>e.bar===bar&&visibleExactEventCR01(e)).map(e=>e.start.join('/')))].sort((a,b)=>exact48.Q.from(a.split('/')).cmp(exact48.Q.from(b.split('/')))));
  const plan58=multibarPlan58(p,analysis,allLanes),span58=bar=>plan58.spans[plan58.lookup[bar].span],row58=bar=>plan58.lookup[bar].row;
- const w=Math.max(740,...slots.map(a=>a.length*68+160)),h=system*plan58.rows.length;
+ const w=Math.max(740,...slots.map(a=>a.length*68+160+(analysis.keys68?216:0))),h=system*plan58.rows.length;
  svg.replaceChildren();svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('width',w);svg.setAttribute('height',h);
  const draw=(tag,a,v)=>svg.append(el(tag,a,v));
  const line=(x,y,x2,y2)=>draw('line',{x1:x,y1:y,x2,y2,stroke:'#222'});
  const text=(x,y,v)=>draw('text',{x,y,fill:'#222','font-size':14},v);
- const layout64=bar=>print64?.bars[bar]||{left:18,start:130,end:w-12};
+ const layout64=bar=>print64?.bars[bar]||{left:18,start:130+(analysis.keys68?.[bar].width||0),end:w-12};
  const at=i=>{
   const e=model.events[i],a=slots[e.bar],{start,end}=layout64(e.bar);
   return start+a.indexOf(e.start.join('/'))*(end-start-12)/a.length
@@ -4400,7 +4613,12 @@ function render49(print64){
   for(let k=0;k<5;k++)line(left,y+140+10*k,end,y+140+10*k);
   const event=model.events[items.findIndex(i=>i.lane===lane)];
   const chrom=transposeMap?.staff(event.partId,bar,event.staff).transpose.chromatic;
-  text(20,y+32,'№ '+(bar+1)+(span.count>1?'–'+span.last:'')+' · '+lane+(transposeMap?' · записано / звучит '+(chrom===-2?'B♭ (−2)':chrom===-7?'F (−7)':'C') :''));text(24,y+164,'𝄞 '+meter);if(analysis.repeat61){const r=analysis.repeat61.manifest.repeats[0];if(bar===r.start)text(24,y+110,'|:');if(bar===r.end-1)text(w-46,y+110,':| ×2')}line(end,y+140,end,y+180)
+  text(20,y+32,'№ '+(bar+1)+(span.count>1?'–'+span.last:'')+' · '+lane+(transposeMap?' · записано / звучит '+(chrom===-2?'B♭ (−2)':chrom===-7?'F (−7)':'C') :''));const key=analysis.keys68?.[bar];
+  if(key?.width&&(!print64||layout64(bar).first)){
+   text(24,y+164,'𝄞');
+   if(!print64)text(76+key.width,y+164,meter);
+   key.glyphs.forEach((g,k)=>ink67(draw,80+k*14,y+140+g.line*5,signs67[g.alt+1],bar,true))
+  }else text(24,y+164,'𝄞 '+meter);if(analysis.repeat61){const r=analysis.repeat61.manifest.repeats[0];if(bar===r.start)text(24,y+110,'|:');if(bar===r.end-1)text(w-46,y+110,':| ×2')}line(end,y+140,end,y+180)
   if(span.count>1){const group=el('g',{'data-multibar58':String(bar),'data-allow49':'1',role:'button',tabindex:'0','aria-label':'Развернуть такты '+(bar+1)+'–'+span.last+', '+span.count+' пауз',style:'cursor:pointer'});group.append(el('rect',{x:130,y:y+94,width:w-156,height:124,fill:'transparent'}));group.append(el('path',{d:'M'+(w*.29)+' '+(y+152)+' V'+(y+168)+' H'+(w*.78)+' V'+(y+152)+' M'+(w*.29)+' '+(y+160)+' H'+(w*.78),stroke:'#222','stroke-width':6,fill:'none'}));group.append(el('text',{x:w*.535,y:y+125,'text-anchor':'middle',fill:'#222','font-size':24,'font-weight':'bold'},String(span.count)));group.onclick=()=>expandMultibar58(bar);svg.append(group)}
  }));
  model.groups.forEach(g=>{
@@ -4432,6 +4650,7 @@ function render49(print64){
    for(let j=dy+190;j<=y;j+=10)ledgerShared65(xx,j);
    for(let j=dy+130;j>=y;j-=10)ledgerShared65(xx,j);
    ys[i]=y-sign*8;
+   ink67(draw,xx,y,analysis.ink?.[i]?.sharedSign,e.id);
    draw('ellipse',{cx:xx,cy:y,rx:7,ry:5,fill:'#222','data-exact49':e.id,'data-anchor65':x});
    const stemX=xx+sign*6, tip=y-sign*32;
    draw('line',{x1:stemX,x2:stemX,y1:y,y2:tip,stroke:'#222','data-stem65':e.voice});
@@ -4448,7 +4667,7 @@ function render49(print64){
    rest.onclick=()=>selectExactEventCR01(i);svg.append(rest);return
   }
   const y=dy+180-(7*Math.floor(m/12)+[0,0,1,1,2,3,3,4,4,5,5,6][m%12]-37)*5;
-  ys[i]=y+7;
+  ys[i]=y+7;ink67(draw,x,y,analysis.ink?.[i]?.sign,e.id,false,analysis.ink?.[i]?.courtesy);
   for(let j=dy+190;j<=y;j+=10)line(x-10,j,x+10,j);
   for(let j=dy+130;j>=y;j-=10)line(x-10,j,x+10,j);
   const head=el('ellipse',{cx:x,cy:y,rx:cue?4.5:7,ry:cue?3.2:5,fill:color,'data-exact49':e.id,...(cue?{'data-cue61':'1','aria-label':'Cue · без звука'}:{})});
@@ -4472,11 +4691,13 @@ function render49(print64){
  const arc=(a,b,y)=>draw('path',{class:'exactTie51',d:'M'+a+' '+y+' Q'+(a+b)/2+' '+(y+13)+' '+b+' '+y,fill:'none',stroke:'#222','pointer-events':'none'});
  for(const [a,b] of study49(p).graph.edges){
   if(!visibleExactEventCR01(model.events[a])||!visibleExactEventCR01(model.events[b]))continue;
-  if(top(a)===top(b))arc(at(a),at(b),ys[a]);
+  // Leave the whole sign (including parentheses) clear of the incoming arc.
+  const gap=analysis.ink?.[b]?.sign?9:0;
+  if(top(a)===top(b))arc(at(a),at(b),ys[a]+gap);
   else{
    const from=layout64(model.events[a].bar),to=layout64(model.events[b].bar);
-   if(print64&&from.system===to.system)arc(at(a),at(b),ys[a]);
-   else{arc(at(a),from.end,ys[a]);arc(90,at(b),ys[b])}
+   if(print64&&from.system===to.system)arc(at(a),at(b),ys[a]+gap);
+   else{arc(at(a),from.end,ys[a]);arc(analysis.ink?at(b)-34:90,at(b),ys[b]+gap)}
   }
  }
 }
@@ -4599,6 +4820,13 @@ function controls49(){
   box.querySelector('#transposeHint58')?.remove();
   if(study49(p).transposeMap){const hint=node('span','Письменная нота · Piano Roll и звук в концертной высоте. ');hint.id='transposeHint58';box.append(hint)}
   box.querySelector('#durationOps56')?.remove();
+  box.querySelector('#signs67')?.remove();
+  if(study49(p).ink){
+   const group=node('span');group.id='signs67';group.append(keyPicker68());
+   if(study49(p).voices69?.split)group.append(node('span',' Голоса раздельно · конфликт знаков на одной ступени '));
+   ['♭','♮','♯'].forEach((v,i)=>group.append(btn(v,()=>changeSign67(i-1))));
+   box.append(group)
+  }
   box.append(durationControls56());controlsMultibar58(box)
  }
 }
@@ -9590,7 +9818,7 @@ function decodeScoreText096(bytes){
  return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
 }
 function zipPath096(s){return typeof s==='string'&&s.length>0&&s.length<1024&&!s.startsWith('/')&&!s.includes('\\')&&!s.includes('\0')&&!s.includes(':')&&s.split('/').every(x=>x&&x!=='.'&&x!=='..')}
-function zipIndex096(bytes){
+function zipIndex096(bytes,strict=false){
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),n=v.byteLength,u=(i)=>v.getUint16(i,true),z=(i)=>v.getUint32(i,true);
  let end=-1;for(let i=n-22;i>=Math.max(0,n-65557);i--)if(z(i)===0x06054b50&&i+22+u(i+20)===n){end=i;break}
  if(end<0||u(end+4)||u(end+6)||u(end+8)!==u(end+10))throw Error('Не удалось прочитать ZIP-контейнер MusicXML');
@@ -9603,7 +9831,7 @@ function zipIndex096(bytes){
   const disk=u(pos+34),entry={flags:u(pos+8),method:u(pos+10),crc:z(pos+16),compressed:z(pos+20),size:z(pos+24),offset:z(pos+42)};
   const name=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(pos+46,pos+46+len));
   pos=next;
-  if(name.endsWith('/'))continue;
+  if(name.endsWith('/')){if(strict&&!zipPath096(name.slice(0,-1)))throw Error('Недопустимый путь в MXL');continue}
   if(!zipPath096(name)||out.has(name)||disk)throw Error('Недопустимый путь или том в MXL');
   if(entry.offset+30>z(end+16))throw Error('Повреждён заголовок MXL');
   out.set(name,{...entry,name});
@@ -9634,16 +9862,17 @@ async function zipEntry096(bytes,info,central,limit){
  if(result.length!==info.size||crcScore096(result)!==info.crc)throw Error('Контрольная сумма MXL не совпадает');
  return result;
 }
-async function unpackMusicXml096(bytes){
- const {entries,central}=zipIndex096(bytes),container=entries.get('META-INF/container.xml');
+async function unpackMusicXml096(bytes,limit=scoreFileLimit096,strict=false){
+ const {entries,central}=zipIndex096(bytes,strict),container=entries.get('META-INF/container.xml');
  if(!container)throw Error('В MXL нет META-INF/container.xml');
  const desc=await zipEntry096(bytes,container,central,64*1024);
  const doc=new DOMParser().parseFromString(decodeScoreText096(desc),'application/xml');
  if(doc.querySelector('parsererror')||doc.documentElement.localName!=='container')throw Error('Повреждён манифест MusicXML');
  const refs=[...doc.getElementsByTagNameNS('*','rootfile')].map(e=>[e.getAttribute('full-path'),e.getAttribute('media-type')||'']);
  const chosen=refs.find(([p,t])=>p&&t==='application/vnd.recordare.musicxml+xml')||refs.find(([p,t])=>p&&(!t||/xml/i.test(t)));
+ if(strict&&(doc.doctype||refs.filter(([p,t])=>p&&(!t||/xml/i.test(t))).length!==1))throw Error('Точная партия: нужен один корневой MusicXML без DTD');
  if(!chosen||!zipPath096(chosen[0])||!entries.has(chosen[0]))throw Error('В архиве MXL не найдена партитура');
- return decodeScoreText096(await zipEntry096(bytes,entries.get(chosen[0]),central,scoreFileLimit096));
+ return decodeScoreText096(await zipEntry096(bytes,entries.get(chosen[0]),central,limit));
 }
 async function readMusicFile096(file){
  if(file.size>scoreFileLimit096)throw Error('Музыкальный файл больше 20 МиБ');
@@ -18847,6 +19076,7 @@ importXML=function(raw){
  if(doc.querySelector('parsererror')||doc.documentElement?.localName!=='score-partwise')return importBeforeI43Guard(raw);
  const by=(root,name)=>[...root.getElementsByTagNameNS('*',name)];
  const kid=(root,name)=>[...root.children].filter(x=>x.localName===name);
+ if(by(doc,'concert-score').length||by(doc,'for-part').length)throw Error('MusicXML: концертная партитура с for-part пока не поддерживается');
  if(by(doc,'cue').length){
   try{const q=read49(raw);if(!study49(q).items.some(n=>n.cue))throw Error('нет проверенного тихого снимка');return q}
   catch(e){throw Error('MusicXML: вспомогательные ноты (cue) не поддержаны. '+e.message)}
@@ -19050,7 +19280,7 @@ controls49=function(...args){
  box?.querySelector('#exactPartsCR01')?.remove();
  if(!p?.exact49){$('score')?.removeAttribute('data-exact-layout-scale');return result}
  if(!box)return result;
- const rows=exactPartsCR01(),id=activeExactPartCR01();if(rows.length<2)return result;
+ const rows=exactPartsCR01(),id=activeExactPartCR01();if(rows.length<2&&!study49(p).ink)return result;
  const wrap=node('span');wrap.id='exactPartsCR01';wrap.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px';
  // Optional metadata on XML identities, not another track or score.
  const choice=select([['','Полная партитура'],...rows.map(r=>[r.id,r.name+' · '+r.id])],id||'');
@@ -19120,11 +19350,12 @@ function previewPart63(id){
  const cfg=exactPartSettingsCR01(id),study=study49(p),{model,items,meters}=study;
  const name=exactPartsCR01().find(r=>r.id===id).name;
  const lanes=[...new Set(items.filter(n=>n.partId===id).map(n=>n.lane))];
+ if(study.voices69)lanes.sort();
  const {shared,warning}=sharedStaff65(study,id,lanes);
  const height=shared?300:300*lanes.length;
  const doc=doc49(study.xml),part=[...doc.querySelectorAll('part')].find(n=>n.id===id);
  if(!part||[...part.querySelectorAll('clef')].some(c=>c.querySelector('sign')?.textContent!=='G'||c.querySelector('line')?.textContent!=='2'||c.querySelector('clef-octave-change'))||
-    [...part.querySelectorAll('fifths,alter')].some(n=>Number(n.textContent)!==0)||part.querySelector('accidental,unpitched'))
+    !study.ink&&([...part.querySelectorAll('fifths,alter')].some(n=>Number(n.textContent)!==0)||part.querySelector('accidental,unpitched')))
   throw Error('Печать пока поддерживает скрипичный ключ и натуральные ноты.');
  const {pages,rows,bars}=systems64(study,id,cfg,height);
  // Reuse the score renderer in a temporary measurement surface. Never change
@@ -19138,7 +19369,7 @@ function previewPart63(id){
  let skipStem=false;
  for(const child of source.children){
   if(skipStem){skipStem=false;if(child.localName==='line')continue}
-  const b=child.getBBox(),bar=Math.floor((b.y+b.height/2)/height),row=rows[bar];
+  const b=child.getBBox();if(child.dataset.sign67||child.dataset.key68)b.y+=child.transform.baseVal.getItem(0).matrix.f;const bar=Math.floor((b.y+b.height/2)/height),row=rows[bar];
   if(!row||b.y<bar*height||b.y+b.height>(bar+1)*height)throw Error('Объект выходит за границы системы.');
   const copy=child.cloneNode(true),event=events.get(child.dataset.exact49);
   if(copy.getAttribute('fill')==='#126bd7')copy.setAttribute('fill','#222');
@@ -19161,7 +19392,7 @@ function previewPart63(id){
     // Vector G clef: independent of installed music fonts.
     row.append(el('path',{transform:'translate(39 '+(y+6)+')',fill:'none',stroke:'#161616','stroke-width':2.4,
      d:'M-4 6 C-13 -4 3 -13 8 -3 C16 14 -15 17 -13 -2 C-12 -15 12 -22 2 -39 C-9 -32 4 -6 5 15 C6 25 -7 24 -6 18'}));
-    meters[bar].split('/').forEach((v,i)=>row.append(el('text',{x:84,y:y-7+i*20,'font-size':20,'font-weight':'bold','text-anchor':'middle'},v)));
+    meters[bar].split('/').forEach((v,i)=>row.append(el('text',{x:84+(study.keys68?.[bar].width||0),y:y-7+i*20,'font-size':20,'font-weight':'bold','text-anchor':'middle'},v)));
     continue;
    }
    if(x===20){
@@ -19230,11 +19461,11 @@ function systems64(study,id,cfg,height){
  for(let i=0;i<meters.length;i++){
   let g=groups.at(-1);
   const force=cfg.breaks?.includes(i+1);
-  if(!g||force||meters[i]!==meters[i-1]||g.indices.length>=Math.min(cfg.columns||4,cfg.limit||6)||
-     g.size+costs[i]+36>available){
-   g={indices:[],size:120,force};groups.push(g);
+  if(!g||force||study.keys68?.[i].changed||meters[i]!==meters[i-1]||g.indices.length>=Math.min(cfg.columns||4,cfg.limit||6)||
+     g.size+costs[i]+(study.ink?46:36)>available){
+   g={indices:[],size:120+(study.keys68?.[i].width||0),force};groups.push(g);
   }
-  g.size+=costs[i]+36;g.indices.push(i);
+  g.size+=costs[i]+(study.ink?46:36);g.indices.push(i);
  }
  let used=0,count=0;
  for(const [system,g] of groups.entries()){
@@ -19249,7 +19480,7 @@ function systems64(study,id,cfg,height){
   const spare=Math.min(units-g.size-12,g.size*0.85),total=g.indices.reduce((n,i)=>n+costs[i],0);
   let left=18;
   for(const [j,i] of g.indices.entries()){
-   const first=j===0,start=left+(first?112:30);
+   const first=j===0,start=left+(first?112+(study.keys68?.[i].width||0):study.ink?40:30);
    const end=start+costs[i]+6+spare*costs[i]/total;
    bars.push({system,left,start,end,first});
    const row=el('g',{transform:'translate(0 '+(-height*i)+')','data-bar64':i+1});
@@ -19264,6 +19495,8 @@ function systems64(study,id,cfg,height){
 function sharedStaff65(study,id,lanes){
  if(lanes.length<2)return {};
  const separate=reason=>({warning:'Голоса показаны отдельно · '+reason});
+ if(study.ink&&(study.graph.edges.length||study.ink.some(a=>a?.courtesy)))return separate('лига или предупредительный знак в двухголосии');
+ if(study.voices69?.split)return separate('разные знаки одной ступени в один момент');
  const {items,model,graph}=study,Q=exact48.Q;
  const notes=model.events.flatMap((e,i)=>e.partId!==id?[]:[{
   i,e,m:items[i].writtenMidi??items[i].m,start:Q.from(e.start),end:Q.from(e.start).add(e.duration)
@@ -19285,11 +19518,13 @@ function sharedStaff65(study,id,lanes){
    // if the head or ledger may enter the other voice's rest box.
    if(a.start.eq(b.start)&&!(a.m===null&&b.m===null)){
     const [rest,note]=a.m===null?[a,b]:[b,a];
+    if(study.ink?.[note.i]?.sharedSign&&(note.m<65||note.m>76))return separate('знак рядом с паузой');
     if(rest.e.voice==='1'&&note.m>77||rest.e.voice==='2'&&note.m<64)return separate('пауза и нота на добавочных линиях');
    }
    continue;
   }
   const [hi,lo]=a.e.voice==='1'?[a,b]:[b,a];
+  if(hi.start.eq(lo.start)&&Math.abs(hi.m-lo.m)<12&&(study.ink?.[hi.i]?.sharedSign||study.ink?.[lo.i]?.sharedSign))return separate('близкие знаки двух голосов');
   if(hi.m<lo.m)return separate('перекрещивание голосов');
   if(hi.start.eq(lo.start)&&hi.m-lo.m<=2){
    shift.set(hi.i,9);shift.set(lo.i,-9);
@@ -19406,6 +19641,9 @@ function sharedStaff65(study,id,lanes){
 /* Explicit non-destructive recovery/download when both legacy and modern autosaves exist.
  * Also preserves malformed legacy payloads for manual recovery; never changes active project. */
 function addRecovery60(popover){
+  if(popover&&!SONATA_PRACTICE&&!popover.querySelector('#openSigns67')){
+   const b=btn('Точная партия XML / MXL · ♭ ♮ ♯',openSigns67);b.id='openSigns67';b.dataset.allow49='1';popover.append(b)
+  }
   if(!isWebI57||SONATA_PRACTICE||!popover)return;
   let raw=null;try{raw=localStorage.getItem(legacyWebKeyI57)}catch{}
   function recover(label,raw,filename){
@@ -19447,7 +19685,7 @@ const timelineBefore61=timeline50;
 function rejectRepeat61(reason){throw Error('Точная реприза: '+reason+'; импорт остановлен.')}
 timeline50=function(doc){
  if(!doc.querySelector('repeat,ending'))return timelineBefore61(doc);
- if(doc.doctype||[...doc.getElementsByTagName('*')].some(n=>n.namespaceURI)||doc.querySelector('ending,segno,coda,cue,transpose,multiple-rest,grace,tie,tied,[time-only],barline[segno],barline[coda]'))rejectRepeat61('сложные обозначения пока не поддерживаются');
+ if(doc.doctype||[...doc.getElementsByTagName('*')].some(n=>n.namespaceURI)||doc.querySelector('ending,segno,coda,cue,alter,accidental,transpose,multiple-rest,grace,tie,tied,[time-only],barline[segno],barline[coda]'))rejectRepeat61('сложные обозначения пока не поддерживаются');
  if([...doc.querySelectorAll('sound')].some(s=>[...s.attributes].some(a=>a.name!=='tempo')))rejectRepeat61('команды навигации пока не поддерживаются');
  if([...doc.querySelectorAll('words')].some(n=>/^(?:d\s*\.\s*[cs]\s*\.?|da\s+capo|dal\s+segno|fine|to\s+coda|coda|segno)/i.test(n.textContent.trim())))rejectRepeat61('текстовые команды навигации пока не поддерживаются');
  const repeats=[...doc.querySelectorAll('repeat')];
@@ -19587,5 +19825,123 @@ controls49=function(...args){
  const sound=select([['rest','Паузы'],...['C','D','E','F','G','A','B'].map(v=>[v,v+'4'])],'rest');sound.id='groupPitch62';sound.setAttribute('aria-label','Начальное наполнение группы');
  const apply=btn('Создать группу',()=>createGroup62(plan.e.id,Number(group.value),sound.value));apply.id='applyGroup62';
  wrap.append(group,sound,apply);box.append(wrap);return result
+};
+
+// Source MusicXML identities for bounded ordinary one-staff choral parts.
+// Application IDs remain authoritative; source IDs are an optional, non-owning map.
+function validSourceID72(s){return typeof s==='string'&&/^[A-Za-z_][A-Za-z0-9._-]{0,63}$/.test(s)&&!/^P\d+(?:I)?$|^sonata45-|^s_/.test(s)}
+function sourceMeta72(q){
+ const m=q.sourceXmlIdentity72;if(!m)return null;
+ if(!Array.isArray(m.parts)||!Array.isArray(m.notes)||m.parts.length!==4||m.notes.length>4096)return null;
+ const used=new Set(),tracks=new Set(),notes=new Set();
+ for(const r of m.parts){
+  if(!r||!validSourceID72(r.source)||used.has(r.source)||typeof r.track!=='string'||tracks.has(r.track))return null;
+  used.add(r.source);tracks.add(r.track);
+ }
+ for(const r of m.notes){
+  if(!r||!validSourceID72(r.source)||used.has(r.source)||!tracks.has(r.track)||!/^s_[A-Za-z0-9_-]{1,64}$/.test(r.internal)||notes.has(r.internal))return null;
+  used.add(r.source);notes.add(r.internal)
+ }
+ return m
+}
+function sourcePartXml72(t,i){
+ const m=sourceMeta72(p);
+ if(!m||p.tracks.filter(x=>x.id===t.id).length!==1)return 'P'+(i+1);
+ return m.parts.find(r=>r.track===t.id)?.source||'P'+(i+1)
+}
+function sourceNoteXml72(t,e,m,attr){
+ if(attr||m===null||e.p.length!==1||e.tieIn||e.tieOut)return attr;
+ const meta=sourceMeta72(p),src=e.origin??e,id=src.noteIdsI3?.[m];
+ if(!meta||!id||src.p.length!==1||e.t!==src.t||e.d!==src.d)return attr;
+ if(p.tracks.filter(x=>x.id===t.id).length!==1)return attr;
+ // Copy/paste must get a fresh internal ID; if a duplicate slips through, omit
+ // the source ID entirely rather than emitting the same XML ID twice.
+ if(p.tracks.flatMap(x=>x.events).filter(x=>Object.values(x.noteIdsI3||{}).includes(id)).length!==1)return attr;
+ const r=meta.notes.find(x=>x.track===t.id&&x.internal===id);
+ return r?' id="'+r.source+'"':attr
+}
+// Only supported MusicXML explicit signs, with authored yes/no flags.
+// Ordinary renderer does not yet draw these overrides. They are XML-only.
+const sourceSignValues73={'flat':-1,'natural':0,'sharp':1};
+const sourceSignFlags73=['cautionary','editorial','parentheses','bracket'];
+function validSourceSign73(sign){
+ if(!sign||!Object.hasOwn(sourceSignValues73,sign.value)||typeof sign.spelling!=='string'||!sign.flags||typeof sign.flags!=='object'||Array.isArray(sign.flags))return false;
+ return Object.entries(sign.flags).every(([k,v])=>sourceSignFlags73.includes(k)&&['yes','no'].includes(v))
+}
+function sourceSignMatches73(sign,e,m){
+ return validSourceSign73(sign)&&e.p.length===1&&Number.isInteger(m)&&spellingCode(pitchSpelling(m,e))===sign.spelling&&pitchSpelling(m,e).alter===sourceSignValues73[sign.value]
+}
+function sourceSignXml73(t,e,m,attr){
+ if(m===null||!attr)return '';
+ const meta=sourceMeta72(p),src=e.origin??e;
+ const id=src.noteIdsI3?.[m],r=meta?.notes.find(x=>x.track===t.id&&x.internal===id);
+ if(!r||attr!==' id="'+r.source+'"'||!sourceSignMatches73(r.sign,src,m))return '';
+ return '<accidental'+Object.entries(r.sign.flags).map(([k,v])=>' '+k+'="'+v+'"').join('')+'>'+r.sign.value+'</accidental>'
+}
+function pruneSourceSigns73(q){
+ const meta=sourceMeta72(q);if(!meta||!meta.notes.some(r=>r.sign))return;
+ const byId=new Map();
+ for(const t of q.tracks)for(const e of t.events)for(const id of Object.values(e.noteIdsI3||{})){
+  if(byId.has(id))byId.set(id,null);else byId.set(id,{track:t.id,event:e})
+ }
+ for(const r of meta.notes){
+  if(!r.sign)continue;
+  const hit=byId.get(r.internal);
+  if(!hit||hit.track!==r.track||!sourceSignMatches73(r.sign,hit.event,hit.event.p[0]))delete r.sign;
+ }
+}
+// sync is called following undoable edits and restore. Undo restores the older
+// metadata snapshot, while a non-undo pitch change invalidates the override.
+const syncBeforeSourceSign73=sync;
+sync=function(...args){pruneSourceSigns73(p);return syncBeforeSourceSign73(...args)};
+const importBeforeSourceIdentity72=importXML;
+importXML=function(raw){
+ const q=importBeforeSourceIdentity72(raw);
+ if(q.exact49||q.tracks.length!==4)return q;
+ const doc=new DOMParser().parseFromString(raw,'application/xml'),parts=[...doc.querySelectorAll('score-partwise > part')];
+ // Narrow opt-in by document shape, NOT automatic model dispatch: ordinary
+ // four independent, one-staff, voice-1 parts, no ties/chords/slices/graces.
+ if(doc.doctype||doc.querySelector('parsererror,backup,forward,chord,tie,tied,grace,transpose,staves,staff-details,staff:not(:empty)')||parts.length!==4)return q;
+ const seen=new Set(),meta={parts:[],notes:[]};let signCount=0,signLost=false;
+ const claim=id=>{if(!validSourceID72(id)||seen.has(id))return false;seen.add(id);return true};
+ for(const [i,part] of parts.entries()){
+  const t=q.tracks[i],name=[...doc.querySelectorAll('score-part')].find(x=>x.id===part.id)?.querySelector('part-name')?.textContent;
+  if(name!==t.name||!claim(part.id))return q;
+  meta.parts.push({track:t.id,source:part.id});
+  let div=1,count=0;
+  for(const [bar,m] of [...part.querySelectorAll(':scope > measure')].entries()){
+   let at=barStart(bar,q);
+   for(const node of m.children){
+    if(node.localName==='attributes'){const field=node.querySelector('divisions');if(field)div=Number(field.textContent);continue}
+    if(node.localName!=='note')continue;
+    const d=Number(node.querySelector('duration')?.textContent)*480/div,pitch=node.querySelector('pitch');
+    if(!Number.isSafeInteger(d)||d<1||(node.querySelector('voice')?.textContent||'1')!=='1')return q;
+    if(pitch){
+     const n=12*(Number(pitch.querySelector('octave')?.textContent)+1)+({C:0,D:2,E:4,F:5,G:7,A:9,B:11}[pitch.querySelector('step')?.textContent])+Number(pitch.querySelector('alter')?.textContent||0);
+     const matches=t.events.filter(e=>e.t===at&&e.d===d&&e.p.length===1&&e.p[0]===n&&voiceNumber(e)===1);
+     if(matches.length!==1||!claim(node.id)||!matches[0].noteIdsI3?.[n])return q;
+     const row={track:t.id,internal:matches[0].noteIdsI3[n],source:node.id};
+     const signs=node.querySelectorAll(':scope > accidental');
+     if(signs.length){
+      const sign=signs[0],value=sign.textContent,flags=Object.fromEntries([...sign.attributes].map(a=>[a.name,a.value]));
+      const spelling=[pitch.querySelector('step')?.textContent,Number(pitch.querySelector('alter')?.textContent||0),pitch.querySelector('octave')?.textContent].join(':');
+      const candidate={value,flags,spelling};
+      // Ordinary import stores explicit spelling. Verify without global p.
+      const stored=pitchSpelling(n,matches[0],keyAtTick(at,q).fifths);
+      if(signs.length===1&&!sign.children.length&&validSourceSign73(candidate)&&stored&&spellingCode(stored)===spelling&&stored.alter===sourceSignValues73[value]){
+       row.sign=candidate;signCount++
+      }else signLost=true
+     }
+     meta.notes.push(row);count++
+    }else if(node.id&&!claim(node.id))return q;
+    at+=d
+   }
+  }
+  if(count!==t.events.filter(e=>e.p.length).length)return q;
+ }
+ if(!sourceMeta72({...q,sourceXmlIdentity72:meta}))return q;
+ q.sourceXmlIdentity72=meta;
+ if(doc.querySelector('accidental'))q.importWarnings=[...new Set([...(q.importWarnings||[]),...(signCount?['Графические знаки альтерации сохранены для экспорта XML, но не отображаются с исходными флагами в редакторе.']:[]),...(signLost||!signCount?['Некоторые явные знаки альтерации не поддерживаются и не сохранены.']:[])])];
+ return q
 };
 </script></body></html>
