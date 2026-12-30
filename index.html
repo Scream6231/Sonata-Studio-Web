@@ -4378,7 +4378,7 @@ function move49(step,delta=0){
 function render49(print64){
  $("undo").disabled=!past.length;$("redo").disabled=!future.length;
  const svg=print64?.svg||$('score'),analysis=study49(p),{items,model,meters,transposeMap}=analysis;
- const allLanes=[...new Set(items.map(n=>n.lane))],lanes=[...new Set(items.filter((n,i)=>visibleExactEventCR01(model.events[i])).map(n=>n.lane))],row=300,system=row*lanes.length,localLayout=exactPartSettingsCR01();
+ const allLanes=[...new Set(items.map(n=>n.lane))],lanes=print64?.shared?[items.find(n=>n.partId===activeExactPartCR01()).lane]:[...new Set(items.filter((n,i)=>visibleExactEventCR01(model.events[i])).map(n=>n.lane))],row=300,system=row*lanes.length,localLayout=exactPartSettingsCR01();
  svg.setAttribute('data-exact-layout-scale',String(localLayout.scale));
  const slots=meters.map((_,bar)=>[...new Set(model.events.filter(e=>e.bar===bar&&visibleExactEventCR01(e)).map(e=>e.start.join('/')))].sort((a,b)=>exact48.Q.from(a.split('/')).cmp(exact48.Q.from(b.split('/')))));
  const plan58=multibarPlan58(p,analysis,allLanes),span58=bar=>plan58.spans[plan58.lookup[bar].span],row58=bar=>plan58.lookup[bar].row;
@@ -4392,7 +4392,7 @@ function render49(print64){
   const e=model.events[i],a=slots[e.bar],{start,end}=layout64(e.bar);
   return start+a.indexOf(e.start.join('/'))*(end-start-12)/a.length
  };
- const top=i=>system*row58(model.events[i].bar)+row*lanes.indexOf(items[i].lane);
+ const top=i=>system*row58(model.events[i].bar)+row*(print64?.shared?0:lanes.indexOf(items[i].lane));
  meters.forEach((meter,bar)=>lanes.forEach((lane,j)=>{
   const span=span58(bar);if(span.first!==bar)return;
   const y=system*row58(bar)+row*j;
@@ -4407,10 +4407,38 @@ function render49(print64){
   const i=model.events.findIndex(e=>e.id===g.startId);if(!visibleExactEventCR01(model.events[i]))return;const a=at(i),b=at(model.events.findIndex(e=>e.id===g.endId)),y=top(i)+(g.parentId?67:34);
   line(a,y,b,y);line(a,y,a,y+6);line(b,y,b,y+6);text((a+b)/2-12,y-4,g.actual+':'+g.normal)
  });
- const active=index49(),ys=[];
+ const active=index49(),ys=[],ledgerKeys65=new Set();
+ const ledgerShared65=(x,y)=>{
+  const key=x+'/'+y;if(ledgerKeys65.has(key))return;
+  ledgerKeys65.add(key);svg.prepend(el('line',{x1:x-10,x2:x+10,y1:y,y2:y,stroke:'#222','data-ledger65':'1'}));
+ };
  items.forEach(({m:concert,writtenMidi,lyric,cue},i)=>{
   const m=writtenMidi===undefined?concert:writtenMidi;
   const e=model.events[i];if(!visibleExactEventCR01(e)||span58(e.bar).count>1)return;const x=at(i),dy=top(i),color=i===active?'#126bd7':'#222';
+  if(print64?.shared){
+   const upper=e.voice==='1',sign=upper?1:-1,xx=x+(print64.shared.shift.get(i)||0);
+   if(localLayout.durations){
+    text(x-16,dy+(upper?71:251),e.written.type);
+    text(x-16,dy+(upper?89:274),e.duration.join('/'));
+   }
+   if(m===null){
+    draw('text',{x,y:dy+(upper?122:216),'data-exact49':e.id},'пауза');
+    return;
+   }
+   const y=dy+180-(7*Math.floor(m/12)+[0,0,1,1,2,3,3,4,4,5,5,6][m%12]-37)*5;
+   // Natural diatonic ledger positions continue the five-line staff at
+   // ten units, not chromatic intervals. Draw under the head, using the
+   // same shifted x as the voice; coincident exact segments are deduped.
+   for(let j=dy+190;j<=y;j+=10)ledgerShared65(xx,j);
+   for(let j=dy+130;j>=y;j-=10)ledgerShared65(xx,j);
+   ys[i]=y-sign*8;
+   draw('ellipse',{cx:xx,cy:y,rx:7,ry:5,fill:'#222','data-exact49':e.id,'data-anchor65':x});
+   const stemX=xx+sign*6, tip=y-sign*32;
+   draw('line',{x1:stemX,x2:stemX,y1:y,y2:tip,stroke:'#222','data-stem65':e.voice});
+   const flags=['eighth','16th'].indexOf(e.written.type)+1;
+   for(let k=0;k<flags;k++)line(stemX,tip+sign*k*5,stemX+8,tip+sign*(8+k*5));
+   return;
+  }
   if(!e.chordOf&&localLayout.durations){
    text(x-16,dy+251,(e.written?.type||'rest')+'.'.repeat(e.written?.dots||0));text(x-16,dy+274,e.duration.join('/'))
   }
@@ -4431,6 +4459,16 @@ function render49(print64){
   for(let k=0;k<e.written.dots;k++)draw('circle',{cx:x+(cue?8:12)+k*(cue?4:5),cy:y,r:cue?1.2:1.8});
 
  });
+ if(print64?.shared){
+  for(const [a,b] of print64.shared.edges){
+   const e=model.events[a],from=layout64(e.bar),to=layout64(model.events[b].bar);
+   const curve=(x,end,y)=>draw('path',{class:'exactTie51',d:'M'+x+' '+y+' Q'+(x+end)/2+' '+(y+(e.voice==='1'?-13:13))+' '+end+' '+y,fill:'none',stroke:'#222'});
+   const x1=at(a)+9,x2=at(b)-9;
+   if(from.system===to.system)curve(x1,x2,ys[a]);
+   else{curve(x1,from.end,ys[a]);curve(104,x2,ys[b])}
+  }
+  return;
+ }
  const arc=(a,b,y)=>draw('path',{class:'exactTie51',d:'M'+a+' '+y+' Q'+(a+b)/2+' '+(y+13)+' '+b+' '+y,fill:'none',stroke:'#222','pointer-events':'none'});
  for(const [a,b] of study49(p).graph.edges){
   if(!visibleExactEventCR01(model.events[a])||!visibleExactEventCR01(model.events[b]))continue;
@@ -19082,7 +19120,8 @@ function previewPart63(id){
  const cfg=exactPartSettingsCR01(id),study=study49(p),{model,items,meters}=study;
  const name=exactPartsCR01().find(r=>r.id===id).name;
  const lanes=[...new Set(items.filter(n=>n.partId===id).map(n=>n.lane))];
- const height=300*lanes.length;
+ const {shared,warning}=sharedStaff65(study,id,lanes);
+ const height=shared?300:300*lanes.length;
  const doc=doc49(study.xml),part=[...doc.querySelectorAll('part')].find(n=>n.id===id);
  if(!part||[...part.querySelectorAll('clef')].some(c=>c.querySelector('sign')?.textContent!=='G'||c.querySelector('line')?.textContent!=='2'||c.querySelector('clef-octave-change'))||
     [...part.querySelectorAll('fifths,alter')].some(n=>Number(n.textContent)!==0)||part.querySelector('accidental,unpitched'))
@@ -19093,7 +19132,7 @@ function previewPart63(id){
  const source=el('svg',{style:'position:absolute;visibility:hidden;left:0;top:0;pointer-events:none'});
  document.body.append(source);
  try{
- render49({svg:source,bars});
+ render49({svg:source,bars,shared});
  const events=new Map(model.events.filter(e=>e.partId===id).map(e=>[e.id,e]));
  // Each bar has a fixed vertical band. Split ties are already separate paths.
  let skipStem=false;
@@ -19132,7 +19171,7 @@ function previewPart63(id){
     const marks=study.clock.points.filter(t=>t.at.cmp(start)>=0&&t.at.cmp(end)<0)
      .map(t=>'BPM '+t.bpm+(t.at.eq(start)?'':' (+'+t.at.sub(start)+' Q)'));
     const {left,first,end:right}=bars[bar];
-    const info=first?' · стан '+e.staff+' · голос '+e.voice:'';
+    const info=first?' · стан '+e.staff+(shared?' · голоса 1 и 2':' · голос '+e.voice):'';
     copy.textContent='№ '+(bar+1)+info;
     copy.setAttribute('x',left+3);copy.setAttribute('y',y-15);
     copy.setAttribute('font-size',12);
@@ -19160,6 +19199,8 @@ function previewPart63(id){
  const nav=d.createElement('nav'),print=d.createElement('button');
  print.textContent='Печать / Сохранить PDF';print.onclick=()=>popup.print();
  nav.append(print,'A4 · 100% · отключите колонтитулы браузера');d.body.append(nav);
+ if(warning)nav.append(d.createElement('br'),warning);
+ d.body.dataset.voices65=shared?'shared':warning?'separate':'single';
  pages.forEach((systems,i)=>{
   const sheet=d.createElement('section'),header=d.createElement('header'),title=d.createElement('strong'),footer=d.createElement('footer');
   const trans=study.transposeMap?.staff(id,0,1).transpose.chromatic;title.textContent=name+' · '+id+(trans===-2?' · B♭ (−2)':trans===-7?' · F (−7)':'');header.append(title,d.createElement('br'),p.title||'Sonata Studio');
@@ -19216,6 +19257,54 @@ function systems64(study,id,cfg,height){
   }
  }
  return {pages,rows,bars};
+}
+
+// Print-only eligibility, indexed by immutable event position. Never collapse
+// physical staves or infer upper/lower voices from XML order.
+function sharedStaff65(study,id,lanes){
+ if(lanes.length<2)return {};
+ const separate=reason=>({warning:'Голоса показаны отдельно · '+reason});
+ const {items,model,graph}=study,Q=exact48.Q;
+ const notes=model.events.flatMap((e,i)=>e.partId!==id?[]:[{
+  i,e,m:items[i].writtenMidi??items[i].m,start:Q.from(e.start),end:Q.from(e.start).add(e.duration)
+ }]);
+ if(new Set(notes.map(n=>n.e.staff)).size!==1)return separate('разные станы');
+ if(lanes.length!==2||notes.some(n=>!['1','2'].includes(n.e.voice)))return separate('нужны голоса 1 и 2');
+ if(notes.some(({i,e})=>e.chordOf||items[i].lyric||items[i].cue||e.timeModification||e.written?.dots||
+  !['quarter','half','eighth','16th'].includes(e.written?.type)))return separate('текст, аккорды или сложный ритм');
+ // Natural written pitches A3–A5. At most two lower ledger lines or
+ // one upper ledger line, with room for opposite stems and diagnostics.
+ if(notes.some(({m})=>m!==null&&(m<57||m>81)))return separate('выход за проверенный диапазон A3–A5');
+ const shift=new Map();
+ for(const a of notes)for(const b of notes){
+  if(a.i>=b.i||a.end.cmp(b.start)<=0||b.end.cmp(a.start)<=0)continue;
+  if(a.e.voice===b.e.voice)return separate('перекрытие внутри голоса');
+  if(a.m===null||b.m===null){
+   // The existing voice-specific rest boxes occupy y=116 or y=210.
+   // For expanded register, refuse a same-onset rest/foreign note pair
+   // if the head or ledger may enter the other voice's rest box.
+   if(a.start.eq(b.start)&&!(a.m===null&&b.m===null)){
+    const [rest,note]=a.m===null?[a,b]:[b,a];
+    if(rest.e.voice==='1'&&note.m>77||rest.e.voice==='2'&&note.m<64)return separate('пауза и нота на добавочных линиях');
+   }
+   continue;
+  }
+  const [hi,lo]=a.e.voice==='1'?[a,b]:[b,a];
+  if(hi.m<lo.m)return separate('перекрещивание голосов');
+  if(hi.start.eq(lo.start)&&hi.m-lo.m<=2){
+   shift.set(hi.i,9);shift.set(lo.i,-9);
+  }
+ }
+ const edges=graph.edges.filter(([a])=>model.events[a].partId===id);
+ if(edges.length>1||edges.some(([a,b])=>model.events[a].bar+1!==model.events[b].bar||
+  shift.has(a)||shift.has(b)||model.events[a].voice!==model.events[b].voice))return separate('сложные связующие лиги');
+ for(const [a,b] of edges){
+  const from=notes.find(n=>n.i===a),to=notes.find(n=>n.i===b);
+  if(!from||!to||!from.end.eq(to.start)||from.m!==to.m||from.m<64||from.m>77||
+    notes.some(n=>n.e.voice!==from.e.voice&&n.start.cmp(from.start)>=0&&n.start.cmp(to.start)<=0&&
+      (n.m===null||shift.has(n.i))))return separate('пересечение лиги с другим голосом');
+ }
+ return {shared:{shift,edges}};
 }
 
 /* I52 read-only Score context; existing models, commands and input handlers untouched. */
