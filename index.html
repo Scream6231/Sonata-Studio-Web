@@ -5388,13 +5388,19 @@ function scoreEventX(e,list,xpos){
  // Simple two-voice seconds: stems face out. Keep the left head on the time
  // anchor and separate both 14-unit click targets, independent of XML order.
  if(pair.length===2&&pair.includes(e)&&pair.every(n=>n.p.length===1&&
-    [480,960].includes(n.d)&&!n.tuplet&&!graceOf(n)&&!sourceInkFor73(n)&&
-    !n.tieIn&&!n.tieOut&&!stemDirection(n))){
+    [480,960].includes(n.d)&&!n.tuplet&&!graceOf(n)&&
+    !n.tieIn&&!n.tieOut)){
   const upper=pair.find(n=>voiceNumber(n)===1),lower=pair.find(n=>voiceNumber(n)===2);
-  if(upper&&lower){
+  if(upper&&lower&&stemDirection(upper)!=='down'&&stemDirection(lower)!=='up'&&!sourceInkFor73(upper)){
    const high=pitchSpelling(upper.p[0],upper),low=pitchSpelling(lower.p[0],lower);
+   const key=eventKey74(e);
+   // At the barline the upper head needs no cancellation. A single plain
+   // accidental on the left head stays outside both stems and hit regions.
+   const plainStart=e.t===barStart(barAtTick(e.t))&&Math.abs(low.alter)<=1&&
+     !sourceInkFor73(lower);
+   const original=!stemDirection(upper)&&!stemDirection(lower)&&!sourceInkFor73(lower)&&low.alter===keyAlter(low.step,key);
    if(pitchDiatonic(high)-pitchDiatonic(low)===1&&
-      [high,low].every(s=>s.alter===keyAlter(s.step,eventKey74(e)))&&
+      high.alter===keyAlter(high.step,key)&&(original||plainStart)&&
       !list.some(n=>n.t>e.t&&xpos(n.t)-x<32))
     return x+(e===upper?15:0)
   }
