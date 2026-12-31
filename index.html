@@ -3740,7 +3740,36 @@ function importXML(raw){if(/<actual-notes[^>]*>\s*(7|21)\s*</.test(raw))return r
    warns.add('разные слоги одного куплета в аккорде: сохранён первый');
  }
  let orn=importedOrnament(x,warns);if(orn)old.ornament=orn;importSpelling(old,pn,m,maps74.get(part)?.findLast(k=>k.bar<=j)?.fifths??keyAtBar(j,q).fifths);readTiePitch45(old,x,m,voiceN,warns);for(let sl of x.querySelectorAll('notations > slur'))importRangeMark(t,'slur',sl.getAttribute('number')||'1',sl.getAttribute('type'),old.t,warns,+voiceN||0,sl.getAttribute('placement')||'')}continue}let ev={t:start+at,d,p:m===null?[]:[m],v:velocityI3,...expressionFields({dynamic:dynAt.get(dynKeyI3),articulation,ornament:importedOrnament(x,warns),voice:importVoice(voiceN,warns),stem:x.querySelector('stem')?.textContent})};let gr=graces.get(key);if(gr){graces.delete(key);if(m!==null)setGrace827(ev,gr.filter(g=>Math.abs(g.m-m)<=24).map(g=>({interval:g.m-m,slash:g.slash,...(g.lyrics?.length?{lyrics:g.lyrics}:{})})));else warns.add("форшлаг без поддерживаемой основной ноты")}if(m!==null){dynAt.delete(dynKeyI3);const lyrics=readLyrics827(x,ev);if(lyrics.length)ev.lyrics=lyrics;const beams=readBeams827(x);if(beams.length)ev.beams827=beams;}if(at<0||at+d>b)throw Error('Неполный или нестандартный такт не поддерживается');if(m!==null){importSpelling(ev,pn,m,maps74.get(part)?.findLast(k=>k.bar<=j)?.fifths??keyAtBar(j,q).fifths);readTiePitch45(ev,x,m,voiceN,warns);for(let sl of x.querySelectorAll('notations > slur'))importRangeMark(t,'slur',sl.getAttribute('number')||'1',sl.getAttribute('type'),ev.t,warns,+voiceN||0,sl.getAttribute('placement')||'')}t.events.push(ev);prev.set(key,ev);at+=d}if(graces.size)warns.add("форшлаг без основной ноты в такте")}applyVelocitiesI3(tracks,velocitiesI3);for(let [sn,t] of tracks){restoreSlices45(t);t.events=t.events.filter(e=>e.p.length||!t.events.some(n=>n.p.length&&n.t<e.t+e.d&&n.t+n.d>e.t&&(!voiceNumber(e)||voiceNumber(n)===voiceNumber(e))));if(tracks.size>1)t.name=name+' · '+sn;if(maps74.has(part))t.keys74=maps74.get(part);q.tracks.push(t)}}for(let t of q.tracks)finalizeRanges(t,q,warns);readScoreRepeatXML(doc,q,warns);importTies45(q,warns);if(q.tracks.some(t=>new Set(t.events.filter(e=>e.p.length).map(voiceNumber)).size>1))q.scoreLegato827=true;if(warns.size)q.importWarnings=[...warns];return validate(q)}
-function midiFile(){if(p.exact49)return midi51();const bytes=[], ascii=s=>[...s].map(c=>c.charCodeAt(0)), u32=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255],vlq=n=>{let a=[n&127];while(n>>=7)a.unshift((n&127)|128);return a}, chunk=(name,body)=>[...ascii(name),...u32(body.length),...body], trks=[];let tempo=Math.round(60000000/p.tempo),[num,den]=midiMeter47(p.meter);const repeat=scoreRepeatTimeline(),tracks=activeScorePart()?scoreTrackIndices075().map(i=>p.tracks[i]):p.tracks;trks.push(repeat?repeatMidiConductor(p,repeat):midiTempoTrack());tracks.forEach((t,i)=>{let ch=i%15+(i%15>=9?1:0),ev=[[0,0,[192|ch,SOUNDS[t.sound][2]]],[0,0,[176|ch,7,Math.round(t.volume*127)]],[0,0,[176|ch,10,Math.round((t.pan+1)*63.5)]]];if(!t.mute&&(!tracks.some(x=>x.solo)||t.solo)){for(const n of scorePerformanceEvents(t,p,repeat,true)){ev.push([n.t,2,[144|ch,n.m,n.v]],[n.t+n.d,1,[128|ch,n.m,0]])}}ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let out=[],last=0;for(let [t,_,a] of ev){out.push(...vlq(t-last),...a);last=t}out.push(0,255,47,0);trks.push(out)});bytes.push(...chunk('MThd',[0,1,(trks.length>>8)&255,trks.length&255,PPQ>>8,PPQ&255]));for(let t of trks){let c=chunk('MTrk',t);for(let i=0;i<c.length;i++)bytes.push(c[i])}return new Uint8Array(bytes)}
+function midiFile(){if(p.exact49)return midi51();const bytes=[], ascii=s=>[...s].map(c=>c.charCodeAt(0)), u32=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255],vlq=n=>{let a=[n&127];while(n>>=7)a.unshift((n&127)|128);return a}, chunk=(name,body)=>[...ascii(name),...u32(body.length),...body], trks=[];let tempo=Math.round(60000000/p.tempo),[num,den]=midiMeter47(p.meter);const repeat=scoreRepeatTimeline(),tracks=activeScorePart()?scoreTrackIndices075().map(i=>p.tracks[i]):p.tracks;trks.push(repeat?repeatMidiConductor(p,repeat):midiTempoTrack());// Reserve each staff's original melodic channel before allocating overlapping pitches.
+let spare82=tracks.length;
+const channel82=i=>i+(i>=9?1:0);
+tracks.forEach((t,i)=>{
+ const ev=[],lanes=[];
+ function lane(index){
+  if(index>=15)throw Error('Для независимых унисонов не хватает MIDI-каналов. Экспортируйте партии отдельно.');
+  const ch=channel82(index);
+  ev.push([0,0,[192|ch,SOUNDS[t.sound][2]]],[0,0,[176|ch,7,Math.round(t.volume*127)]],[0,0,[176|ch,10,Math.round((t.pan+1)*63.5)]]);
+  const l={ch,ends:new Map()};lanes.push(l);return l
+ }
+ lane(i);
+ if(!t.mute&&(!tracks.some(x=>x.solo)||t.solo)){
+  // Keep the legacy stream unchanged unless the staff contains a written
+  // two-voice unison. Unrelated overlaps (ornaments etc.) do not opt in.
+  const starts=new Map();
+  for(const e of t.events){
+   const group=starts.get(e.t)??[];
+   group.push(e);starts.set(e.t,group)
+  }
+  const split=[...starts.values()].some(g=>g.length===2&&plainUnison82(g[0],g[1]));
+  const notes=scorePerformanceEvents(t,p,repeat,true);
+  if(split)notes.sort((a,b)=>a.t-b.t);
+  for(const n of notes){
+   const l=split?(lanes.find(x=>!x.ends.has(n.m)||x.ends.get(n.m)<=n.t)??lane(spare82++)):lanes[0];
+   l.ends.set(n.m,n.t+n.d);
+   ev.push([n.t,2,[144|l.ch,n.m,n.v]],[n.t+n.d,1,[128|l.ch,n.m,0]])
+  }
+ }
+ ev.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let out=[],last=0;for(let [t,_,a] of ev){out.push(...vlq(t-last),...a);last=t}out.push(0,255,47,0);trks.push(out)});bytes.push(...chunk('MThd',[0,1,(trks.length>>8)&255,trks.length&255,PPQ>>8,PPQ&255]));for(let t of trks){let c=chunk('MTrk',t);for(let i=0;i<c.length;i++)bytes.push(c[i])}return new Uint8Array(bytes)}
 for(let [i,d] of DUR.entries()){let b=node('button'),svg=el('svg',{viewBox:'0 0 30 40','aria-hidden':'true'}),g=el('g',{color:'currentColor'});let y=27;g.append(el('ellipse',{cx:12,cy:y,rx:6,ry:4,transform:'rotate(-15 12 27)',fill:d>=960?'none':'currentColor',stroke:'currentColor','stroke-width':2}));if(d<1920)g.append(el('line',{x1:17,x2:17,y1:27,y2:5,stroke:'currentColor','stroke-width':1.8}));for(let j=0;j<(d===120?2:d===240?1:0);j++)g.append(el('path',{d:`M17 ${5+j*7} q12 6 8 15`,fill:'none',stroke:'currentColor','stroke-width':2}));svg.append(g);b.append(svg);b.dataset.d=d;b.title=['Целая','Половинная','Четверть','Восьмая','Шестнадцатая'][i];b.setAttribute('aria-label',b.title);b.onclick=()=>changeDuration(d);$('durations').append(b)}
 for(let [id,fn] of Object.entries({undo,redo,play,stop,rename,settings,delete:remove,sharp:()=>transpose(1),flat:()=>transpose(-1),rest:()=>add(null),chord:()=>{chord=!chord;sync(false)},dot:()=>{dotted=!dotted;changeDuration(duration)},selectMode:()=>{if(scoreKeys095.active)return scoreMode095(false);selectMode=!selectMode;sync(false)},live:()=>{if(live){for(let key of held.keys())liveEnd(key,true);pedal(false)}live=!live;sync(false);toast(live?'Свободная игра':'Ввод нот')},midi:connectMIDI,octDown:()=>{octave=Math.max(2,octave-1);piano()},octUp:()=>{octave=Math.min(innerWidth<650?6:5,octave+1);piano()},trackPrev:()=>scoreNavigate075(-1),trackNext:()=>scoreNavigate075(1),zoomOut:()=>{zoom=Math.max(60,zoom-10);sync(false)},zoomIn:()=>{zoom=Math.min(180,zoom+10);sync(false)},toggleKeys:()=>{$('keyboardPanel').hidden=!$('keyboardPanel').hidden},addBar:()=>{if(p.bars<512)edit(()=>p.bars++)},fileMenu:()=>{if(!$('popover').hidden&&$('popover').classList.contains('menu'))closePop();else fileMenu()},instruments:()=>{if(!$('popover').hidden&&!$('popover').classList.contains('menu'))closePop();else instruments()},print:()=>printScore(),theme:()=>{document.body.classList.toggle('light');try{localStorage.setItem('sonata-theme',document.body.classList.contains('light')?'light':'dark')}catch{}},closeModal:()=>$('modal').close(),newProject:()=>newProject(),openHome:()=>$('fileInput').click(),continueProject:()=>switchView('score')}))$(id).onclick=fn;
 $('tempo').onchange=()=>{let value=clamp(+$('tempo').value||100,30,240);edit(()=>p.tempo=value)};$('meter').onchange=()=>{let m=$('meter').value,b=barLen(m);if(p.tracks.some(t=>t.events.some(e=>e.t%b+e.d>b))){toast('Ноты пересекают новые границы тактов. Для смены размера создайте пустой проект.');$('meter').value=p.meter;return}edit(()=>{p.meter=m;cursor=0;selected=null;p.bars=Math.max(1,...p.tracks.map(t=>Math.ceil(Math.max(0,...t.events.map(e=>e.t+e.d))/b)))})};$('fileInput').onchange=async e=>{try{let f=e.target.files[0];if(!f)return;if(/\.sib$/i.test(f.name))throw Error('Формат .sib пока не читается напрямую. В Sibelius экспортируйте MusicXML (.musicxml или .xml).');if(f.size>64*1024*1024)throw Error('Файл слишком большой');let text=await f.text();load(text.trim().startsWith('<')?importXML(text):JSON.parse(text));toast(p.importWarnings?.length?'Импорт: '+p.importWarnings.join('; '):'Партитура открыта')}catch(e){toast(e.message||'Не удалось открыть файл')}finally{$('fileInput').value=''}};
@@ -5381,6 +5410,18 @@ function beamRuns(group){
  }
  return runs;
 }
+// A written unison is two distinct events, never an inferred chord.
+function plainUnison82(a,b){
+ if(a.t!==b.t||a.t!==barStart(barAtTick(a.t))||a.p.length!==1||b.p.length!==1||
+    a.p[0]!==b.p[0]||voiceNumber(a)===voiceNumber(b))return false;
+ return [a,b].every(n=>{
+  const v=voiceNumber(n),dir=stemDirection(n),s=pitchSpelling(n.p[0],n);
+  return (v===1||v===2)&&(!dir||dir===(v===1?'up':'down'))&&
+    [480,960].includes(n.d)&&!n.tuplet&&!graceOf(n)&&!n.tieIn&&!n.tieOut&&
+    s.alter===keyAlter(s.step,eventKey74(n))&&
+    spellingCode(s)===spellingCode(pitchSpelling(a.p[0],a))
+ })
+}
 function scoreEventX(e,list,xpos){
  const x=xpos(e.t);
  if(e.implicit)return x;
@@ -5399,8 +5440,9 @@ function scoreEventX(e,list,xpos){
    const plainStart=e.t===barStart(barAtTick(e.t))&&Math.abs(low.alter)<=1&&
      !sourceInkFor73(lower);
    const original=!stemDirection(upper)&&!stemDirection(lower)&&!sourceInkFor73(lower)&&low.alter===keyAlter(low.step,key);
-   if(pitchDiatonic(high)-pitchDiatonic(low)===1&&
-      high.alter===keyAlter(high.step,key)&&(original||plainStart)&&
+   const second=pitchDiatonic(high)-pitchDiatonic(low)===1&&
+     high.alter===keyAlter(high.step,key)&&(original||plainStart);
+   if((second||(!sourceInkFor73(lower)&&plainUnison82(upper,lower)))&&
       !list.some(n=>n.t>e.t&&xpos(n.t)-x<32))
     return x+(e===upper?15:0)
   }
@@ -10034,7 +10076,17 @@ function rhythmPlan77(t,e,d,pitches=e.p,head79=false){
  for(const n of t.events){
   if(n===e||n.t>=until||n.t+n.d<=start)continue;
   if(v&&voiceNumber(n)&&voiceNumber(n)!==v){
-   if(n.t<end&&n.p.some(m=>pitches.includes(m)))throw Error('Такая высота звучит в другом голосе.');
+   if(n.t<end&&n.p.some(m=>pitches.includes(m))){
+    const id=e.noteIdsI3?.[e.p[0]],other=n.noteIdsI3?.[n.p[0]];
+    const simple=pitches===e.p&&!head79&&t===tr()&&scoreVoiceSelected===v&&scorePitch===e.p[0]&&
+     !scoreKeys095.active&&!playing&&!live&&!window.voiceTransferPhraseI42?.()&&
+     [480,960].includes(d)&&plainUnison82(e,n)&&id&&other&&id!==other&&
+     start+n.d<=limit&&!t.events.some(x=>x!==e&&x!==n&&x.t<Math.max(until,start+n.d)&&x.t+x.d>start&&
+       (x.t===start||![1,2].includes(voiceNumber(x))||x.tuplet||graceOf(x)));
+    if(!simple)throw Error('Совпадение высот. Выберите головку простого унисона в начале такта (четверть или половинная).');
+    const tie=tieFlags45(t,n,n.p[0]);
+    if(tie.start||tie.stop)throw Error('Сначала снимите связующую лигу второго голоса.');
+   }
    continue
   }
   if(n.t<oldEnd||voiceNumber(n)!==v)throw Error('Неоднозначный голос или аккорд.');
