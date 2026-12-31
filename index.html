@@ -1393,7 +1393,7 @@ html.sonata-android103 {--sonata-android-touch:44px}
 <header><div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><rect x="1" y="1" width="40" height="40" rx="12" fill="#22262b" stroke="#373b40"/><path d="M10 24v-5m5 10V14m5 19V9m5 17V16m5 14V12m5 10v-4" stroke="#b9f568" stroke-width="2.6" stroke-linecap="round"/></svg><span>sonata<span class="accent">.</span></span></div><details id="appMenu099"><summary aria-label="Главное меню">☰ <span>Меню</span></summary><nav class="nav"><button data-view="home"><span>⌂</span>Главная</button><button data-view="score" class="active"><span>♫</span>Партитура</button><button data-view="daw"><span>▤</span>DAW</button><button data-view="mixer"><span>☷</span>Микшер</button><button data-view="help"><span>?</span>Обучение</button><small>SONATA STUDIO<br>0.8.30 · Alpha</small></nav></details><span class="tagline">Нотная студия</span><div class="grow"></div><span id="saveState" class="save-state">● Локальный проект</span><button id="theme" title="Сменить тему" aria-label="Сменить тему">◐</button><button id="settings" title="Настройки" aria-label="Настройки">⚙</button></header>
 <div class="layout"><aside id="sampleSidebar099" aria-label="Браузер звуков" hidden></aside>
 <main><div id="scoreView" class="view scoreview"><div class="transport"><button id="fileMenu">▤ <span>Файл</span> ⌄</button><div class="cluster"><button id="undo" title="Отменить (Ctrl+Z)">↶</button><button id="redo" title="Повторить (Ctrl+Y)">↷</button></div><div class="cluster"><button id="play" class="primary round" aria-label="Воспроизвести">▶</button><button id="stop" aria-label="Остановить">■</button><span id="clock">0:00</span></div><label class="compact">♩ <input id="tempo" aria-label="Темп" type="number" min="30" max="240" value="100"></label><select id="meter" aria-label="Размер"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>5/4</option><option>6/4</option><option>3/8</option><option>5/8</option><option>7/8</option><option>9/8</option><option>12/8</option></select><button id="meterMap" title="Смена размера по тактам">Размер-карта</button><button id="tempoMap" title="Изменения темпа по тактам">Темп-карта</button><button id="keySignature" title="Начальная тональность">C major</button><button id="keyMap" title="Смена тональности по тактам">Тон-карта</button><button id="scoreLayout" title="Настройки нотного листа">Вёрстка</button><button id="scoreRepeats" title="Повторы и альтернативные концовки">Репризы</button><button id="scoreParts" title="Инструментальные партии">Партии</button><div class="grow"></div><button id="instruments" class="outline">▱ <span>Инструменты</span></button><button id="print" title="Печать">▣</button></div>
-<div class="editbar"><button id="selectMode" title="Выбор ноты">↖</button><div id="durations" class="durations"></div><button id="dot" title="Нота с точкой">·</button><button id="rest" title="Вставить паузу">Пауза</button><button id="chord" title="Добавлять ноты к выбранной">Аккорд</button><button id="tieNote" title="Соединить выбранную ноту со следующей той же высоты">Лига</button><select id="rhythmMode" aria-label="Ритмическая группа" title="Обычные длительности, триоли и квинтоли"><option value="normal">Ритм</option><option value="3">3:2 · триоль</option><option value="5">5:4 · квинтоль</option></select><button id="expressionNote" title="Динамика и артикуляция">𝆑 Штрихи</button><button id="rangeNote" title="Crescendo, diminuendo, фразировочные лиги">Фраза</button><button id="graceNote" title="Короткий или длинный форшлаг">Форшлаг</button><button id="ornamentNote" title="Трели, морденты, группетто">tr Мелизмы</button><select id="voiceInput" aria-label="Голос ввода" title="Выбор голоса для ввода нот"><option value="0">Голос · авто</option><option value="1">Голос 1</option><option value="2">Голос 2</option><option value="3">Голос 3</option><option value="4">Голос 4</option></select><button id="voiceNote" title="Голос и направление штиля выбранной ноты">Голос / штиль</button><button id="sharp" title="Повысить выбранную ноту">♯</button><button id="flat" title="Понизить выбранную ноту">♭</button><button id="spellNote" title="Энгармоническая замена без изменения звука">♯/♭</button><button id="delete" title="Удалить выбранную ноту">⌫</button><div class="grow"></div><button id="addBar" title="Добавить такт">+ Такт</button></div>
+<div class="editbar"><button id="selectMode" title="Выбор ноты">↖</button><div id="durations" class="durations"></div><button id="dot" title="Нота с точкой">·</button><button id="rest" title="Вставить паузу">Пауза</button><button id="chord" title="Добавлять ноты к выбранной. В режиме выбора щёлкните головку. Shift+A–G добавляет звук выше неё, Shift+Delete убирает только её.">Аккорд</button><button id="tieNote" title="Соединить выбранную ноту со следующей той же высоты">Лига</button><select id="rhythmMode" aria-label="Ритмическая группа" title="Обычные длительности, триоли и квинтоли"><option value="normal">Ритм</option><option value="3">3:2 · триоль</option><option value="5">5:4 · квинтоль</option></select><button id="expressionNote" title="Динамика и артикуляция">𝆑 Штрихи</button><button id="rangeNote" title="Crescendo, diminuendo, фразировочные лиги">Фраза</button><button id="graceNote" title="Короткий или длинный форшлаг">Форшлаг</button><button id="ornamentNote" title="Трели, морденты, группетто">tr Мелизмы</button><select id="voiceInput" aria-label="Голос ввода" title="Выбор голоса для ввода нот"><option value="0">Голос · авто</option><option value="1">Голос 1</option><option value="2">Голос 2</option><option value="3">Голос 3</option><option value="4">Голос 4</option></select><button id="voiceNote" title="Голос и направление штиля выбранной ноты">Голос / штиль</button><button id="sharp" title="Повысить выбранную ноту">♯</button><button id="flat" title="Понизить выбранную ноту">♭</button><button id="spellNote" title="Энгармоническая замена без изменения звука">♯/♭</button><button id="delete" title="Удалить выбранную ноту">⌫</button><div class="grow"></div><button id="addBar" title="Добавить такт">+ Такт</button></div>
 <div class="work"><div class="canvas" id="canvas"><article id="paper" class="paper"><div id="scoreHeading" class="scoreheading"><button id="rename" title="Название и автор">Новая партитура</button><div id="author"></div></div><svg id="score" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Партитура"></svg></article></div></div>
 <div class="statusbar"><button id="trackPrev" title="Предыдущий стан">‹</button><span id="trackLabel"></span><button id="trackNext" title="Следующий стан">›</button><span id="position"></span><div class="grow"></div><button id="zoomOut">−</button><span id="zoomLabel">100%</span><button id="zoomIn">+</button><button id="toggleKeys" title="Показать или скрыть клавиатуру">▥ Клавиши</button></div>
 <div id="keyboardPanel" class="keyboard-panel"><div class="key-controls"><button id="live" title="Свободная игра без записи">Игра</button><button id="midi" title="Подключить MIDI">MIDI</button><button id="octDown" title="Октава вниз">−8va</button><button id="octUp" title="Октава вверх">+8va</button></div><div id="keys" class="keys"></div></div></div>
@@ -3572,7 +3572,7 @@ function project(template='piano'){let tracks=template==='piano'?[track('Фор�
 let scorePitch=null, scoreVoiceSelected=0;let p=project(), current=0,cursor=0,selected=null,duration=480,dotted=false,chord=false,selectMode=false,live=false,octave=3,zoom=100,view='score',past=[],future=[],master=.75,playing=false,playTick=-1,run=0,ctx=null,bus=null,activeVoices=new Set(),midiAccess=null,toastTimer,saveTimer,autoOK=true;
 function demo(){let q=project();q.title='Маленькая прелюдия';q.tempo=96;let melody=[60,64,67,72,71,69,67,64,65,69,72,69,67,64,62,60];q.tracks[0].events=melody.map((m,i)=>({t:i*480,d:480,p:[m],v:85}));q.tracks[1].events=[[48,55],[47,55],[45,53],[48,55]].flatMap((a,i)=>a.map((m,j)=>({t:i*1920+j*960,d:960,p:[m],v:70})));return q}
 function tr(){return p.tracks[current]};function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2500)}
-function snap(){return {p:clone(p),current,cursor,selected}};function restore(s){scorePitch=null;scoreVoiceSelected=0;p=s.p;master=p.master??.75;if(bus)bus.gain.value=master;current=clamp(s.current,0,p.tracks.length-1);cursor=s.cursor;selected=s.selected;sync()}
+function snap(){return {p:clone(p),current,cursor,selected,scorePitch,scoreVoiceSelected}};function restore(s){scorePitch=s.scorePitch??null;scoreVoiceSelected=s.scoreVoiceSelected??0;p=s.p;master=p.master??.75;if(bus)bus.gain.value=master;current=clamp(s.current,0,p.tracks.length-1);cursor=s.cursor;selected=s.selected;sync()}
 function begin(){if(playing||activeVoices.size)stop();else clearChannels();past.push(snap());if(past.length>100)past.shift();future=[]}function edit(fn){begin();fn();sync();autoSave()}
 function undo(){if(!past.length)return;stop();future.push(snap());restore(past.pop());autoSave()};function redo(){if(!future.length)return;stop();past.push(snap());restore(future.pop());autoSave()}
 function autoSave(){clearTimeout(saveTimer);if(blockedWebAutosaveI57){autoOK=false;$('saveState').textContent='! Автосохранение защищено: сохраните файл вручную';return}$('saveState').textContent='● Изменения сохранены в памяти';saveTimer=setTimeout(()=>{try{SONATA_PRACTICE_STORAGE().setItem('sonata-project-v1',JSON.stringify(p));$('saveState').textContent='✓ Автосохранение';autoOK=true}catch{autoOK=false;$('saveState').textContent='! Сохраните файл вручную'}},300)}
@@ -3608,11 +3608,11 @@ function eventAt(t,at){
   if(scorePitch!==null){const hit=t.events.find(e=>matches(e)&&e.p.includes(scorePitch));if(hit)return hit;}
  }
  return t.events.find(matches);
-};function pick(i,t,m=null,sv=0){current=i;cursor=t;scorePitch=m;scoreVoiceSelected=sv;selected=t;selected=eventAt(tr(),t)?t:null;sync(false)}
-function add(m,velocity=85,spelling=null){if(m!==null&&(m<21||m>108))return;if(live){if(m!==null)preview(m,velocity);return}let t=tr(), b=barLen(meterAtBar(barAtTick(cursor))), d=effectiveDuration(duration), vn=inputVoice();if(vn)return addVoiceNote(m,velocity,vn,d,spelling);if(chord&&m!==null&&selected!==null){let e=eventAt(t,selected);if(e&&e.p.length&&e.p.length<12){if(!e.p.includes(m)){if(graceOf(e))return toast("Удалите форшлаг перед созданием аккорда");if(t.events.some(x=>x!==e&&x.p.includes(m)&&x.t<e.t+e.d&&x.t+x.d>e.t))return toast("Нота той же высоты уже звучит");edit(()=>{e.p.push(m);e.p.sort((a,b)=>a-b);setScoreSpelling095(e,m,spelling);scorePitch=m})}preview(m,velocity);return}}
+};function pick(i,t,m=null,sv=0){current=i;cursor=t;scorePitch=m;scoreVoiceSelected=sv;selected=t;selected=eventAt(tr(),t)?t:null;if(local74()&&scoreKeys095.active)anchor76();sync(false)}
+function add(m,velocity=85,spelling=null){if(m!==null&&(m<21||m>108))return;if(live){if(m!==null)preview(m,velocity);return}let t=tr(), b=barLen(meterAtBar(barAtTick(cursor))), d=effectiveDuration(duration), vn=inputVoice();if(view==="score"&&scoreKeys095.active&&!chord&&(spelling||m===null)&&(local74()||t.events.some(n=>n.t===cursor&&(!vn||voiceNumber(n)===vn)))){if(replaceEntry76(t,m,d,vn,spelling))return;}if(vn)return addVoiceNote(m,velocity,vn,d,spelling);if(chord&&m!==null&&selected!==null){let e=eventAt(t,selected);if(e&&e.p.length&&e.p.length<12){if(!e.p.includes(m)){if(graceOf(e))return toast("Удалите форшлаг перед созданием аккорда");if(t.events.some(x=>x!==e&&x.p.includes(m)&&x.t<e.t+e.d&&x.t+x.d>e.t))return toast("Нота той же высоты уже звучит");edit(()=>{e.p.push(m);e.p.sort((a,b)=>a-b);setScoreSpelling095(e,m,spelling);scorePitch=m})}preview(m,velocity);return}}
 let at=cursor;if(m===null&&d>b){toast('Пауза не помещается в такт');return}if(m===null&&at+d>barEndAt(at))at=barEndAt(at);if(m===null&&at+d>barEndAt(at))return toast("Пауза не помещается в следующий такт");let existing=eventAt(t,at);if(t.events.some(e=>e!==existing&&e.t<at+d&&e.t+e.d>at)){toast('Нота пересекается с другой. Выберите свободное место или удалите её.');return}if(at+d>barStart(512)){toast('Достигнут предел длины');return}edit(()=>{if(existing)t.events.splice(t.events.indexOf(existing),1);t.events.push({t:at,d,p:m===null?[]:[m],v:velocity,...(m!==null&&spelling?{spellings:{[m]:spellingCode(spelling)}}:{})});scorePitch=m;scoreVoiceSelected=0;t.events.sort((a,b)=>a.t-b.t);selected=at;cursor=at+d;p.bars=Math.max(p.bars,barsForTicks(cursor),1)});if(m!==null)preview(m,velocity)}
 function remove(){const e=eventAt(tr(),selected);if(!e)return;edit(()=>{tr().events.splice(tr().events.indexOf(e),1);cursor=e.t;selected=null})};function transpose(n){const e=eventAt(tr(),selected);if(!e||!e.p.length||e.p.some(m=>m+n<21||m+n>108))return;if(tr().events.some(x=>x!==e&&x.t<e.t+e.d&&x.t+x.d>e.t&&x.p.some(m=>e.p.includes(m-n))))return toast("Ноты той же высоты перекрываются");edit(()=>{if(e.noteIdsI3)e.noteIdsI3=Object.fromEntries(e.p.map(m=>[m+n,e.noteIdsI3[m]]));e.p=e.p.map(m=>m+n);delete e.spellings;scorePitch=e.p[0]});preview(e.p[0])}
-function changeDuration(d){duration=d;const e=eventAt(tr(),selected);if(selectMode&&e){const nd=effectiveDuration(d),b=barLen(p.meter);if((!e.p.length&&e.t+nd>barEndAt(e.t))||e.t+nd>barStart(512)||tr().events.some(x=>x!==e&&x.t<e.t+nd&&x.t+x.d>e.t&&(!voiceNumber(e)||voiceNumber(x)===voiceNumber(e)||x.p.some(m=>e.p.includes(m))))){toast('Длительность не помещается');sync(false);return}edit(()=>{e.d=nd;cursor=e.t+nd;p.bars=Math.max(p.bars,barsForTicks(cursor))})}else sync(false)}
+function changeDuration(d){const e=eventAt(tr(),selected);if(view==='score'&&!p.exact49&&selectMode&&e){if($('rhythmMode').value==='normal')return resize77(e,d);if(e.p.length>1)return toast('Для изменения аккорда выберите обычный ритм.')}duration=d;if(selectMode&&e){const nd=effectiveDuration(d),b=barLen(p.meter);if((!e.p.length&&e.t+nd>barEndAt(e.t))||e.t+nd>barStart(512)||tr().events.some(x=>x!==e&&x.t<e.t+nd&&x.t+x.d>e.t&&(!voiceNumber(e)||voiceNumber(x)===voiceNumber(e)||x.p.some(m=>e.p.includes(m))))){toast('Длительность не помещается');sync(false);return}edit(()=>{e.d=nd;cursor=e.t+nd;p.bars=Math.max(p.bars,barsForTicks(cursor))})}else sync(false)}
 function el(tag,props={},txt){let e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(props))e.setAttribute(k,v);if(txt!==undefined)e.textContent=txt;return e};function pathGlyph(g,key,x,y,scale=.043){if(GLYPHS[key])g.append(el('path',{d:GLYPHS[key],transform:`translate(${x} ${y}) scale(${scale} ${-scale})`,fill:'currentColor'}))}
 const STEPS=[0,0,1,1,2,3,3,4,4,5,5,6], SHARPS=[1,3,6,8,10];const dia=m=>Math.floor(m/12)*7+STEPS[m%12], staffY=(m,y,clef)=>y+40-(dia(m)-dia(scoreClef(clef).bottom))*5;function pitchAt(y,sy,clef,tick=cursor){let di=dia(scoreClef(clef).bottom)+Math.round((sy+40-y)/5);let base=Math.floor(di/7),step=((di%7)+7)%7;return clamp(base*12+[0,2,4,5,7,9,11][step]+keyAlter('CDEFGAB'[step],keyAtTick(tick).fifths),21,108)}
 function noteShape(g,x,y,d,pitches,sy,clef,acc,e=null,beam=null,ink=null){let info=rhythmicInfo(d),base=info?.base||480, dot=!!info?.dot;if(!pitches.length){sy+=voiceNumber(e)>0?(voiceNumber(e)%2?-9:9):0;if(base===60){g.append(el('text',{x:x-6,y:sy+39,'font-size':34,fill:'currentColor'},'𝄿'));return}pathGlyph(g,base>=1920?'wholeRest':base>=960?'halfRest':base>=480?'quarterRest':base>=240?'eighthRest':'sixteenthRest',x-6,sy+(base>=960?29:39),.036);if(dot)g.append(el('circle',{cx:x+12,cy:sy+20,r:1.9,fill:'currentColor'}));return}let ys=pitches.map(m=>spelledStaffY(m,sy,clef,e)), up=beam?beam.up:stemUpFor(e,ys,sy);let min=Math.min(...ys),max=Math.max(...ys);for(let i=0;i<ys.length;i++){let ny=ys[i],m=pitches[i],dx=i>0&&Math.abs(ny-ys[i-1])===5?(up?-9:9):0;for(let l=sy+50;l<=ny;l+=10)g.append(el('line',{x1:x+dx-10,x2:x+dx+10,y1:l,y2:l,class:'score-ledger','pointer-events':'none',stroke:'currentColor','stroke-width':1}));for(let l=sy-10;l>=ny;l-=10)g.append(el('line',{x1:x+dx-10,x2:x+dx+10,y1:l,y2:l,class:'score-ledger','pointer-events':'none',stroke:'currentColor','stroke-width':1}));let sp=pitchSpelling(m,e),key=pitchDiatonic(sp),alter=sp.alter;if(ink){drawSourceInk73(g,x+dx,ny,ink);acc.set(key,alter)}else if(!e?.tieIn&&(acc.has(key)?acc.get(key):keyAlter(sp.step,eventKey74(e)))!==alter){g.append(el('text',{class:'score-accidental',x:x+dx-15,y:ny+5,'font-size':16,'text-anchor':'middle',fill:'currentColor'},accidentalSymbol(alter)));acc.set(key,alter)}g.append(el('ellipse',{'data-notehead-pitch-i43':m,cx:x+dx,cy:ny,rx:$('score').dataset.sourceLayoutI39==='yes'?(base===1920?7.4:6.5):(base===1920?7:5.7),ry:$('score').dataset.sourceLayoutI39==='yes'?4.3:4,transform:`rotate(-15 ${x+dx} ${ny})`,fill:base>=960?'var(--paper)':'currentColor',stroke:'currentColor','stroke-width':1.6}));if(dot)g.append(el('circle',{cx:x+dx+11,cy:ny%10===sy%10?ny-4:ny,r:1.7,fill:'currentColor'}))}if(base<1920){let sx=x+(up?5:-5),end=beam?beam.y:up?min-31:max+31;g.append(el('line',{class:'score-stem','pointer-events':'none','data-direction':up?'up':'down',x1:sx,x2:sx,y1:up?max:min,y2:end,stroke:'currentColor','stroke-width':1.3}));for(let i=0;i<(!beam?(base===60?3:base===120?2:base===240?1:0):0);i++){let fy=end+(up?1:-1)*i*7;g.append(el('path',{d:up?`M${sx} ${fy} q12 7 8 18`:`M${sx} ${fy} q12 -7 8 -18`,class:'score-flag','pointer-events':'none',fill:'none',stroke:'currentColor','stroke-width':2}))}}}
@@ -9795,10 +9795,18 @@ function updateScorePad095(){
  for(const b of pad095.querySelectorAll('[data-acc095]'))b.classList.toggle('active',+b.dataset.acc095===scoreKeys095.acc);
  $('scoreDot095')?.classList.toggle('active',dotted);
 }
+// An entry anchor belongs to one staff. A click selects its written register.
+function anchor76(){
+ const e=eventAt(tr(),selected);
+ scoreKeys095.last=e?.p.includes(scorePitch)?scorePitch:e?.p[0]??null;
+ scoreKeys095.staff=tr().id;
+ scoreKeys095.acc=null;
+ scoreKeys095.tie=null
+}
 function scoreMode095(on){
  if(on&&scoreKeys095.active){updateScorePad095();return}
  scoreKeys095.active=on;scoreKeys095.acc=null;scoreKeys095.tie=null;
- const e=eventAt(tr(),selected);scoreKeys095.last=e?.p?.[0]??null;
+ const e=eventAt(tr(),selected);anchor76();
  if(on&&e)cursor=e.t;
  if(on)selectMode=false;
  else selectMode=true;
@@ -9811,7 +9819,18 @@ function scoreLength095(d){
  }else{duration=d;sync(false)}
  updateScorePad095();
 }
-function scoreRest095(){if(scoreKeys095.active)scoreKeys095.tie=null;add(null);updateScorePad095()}
+function scoreRest095(){
+ if(!scoreKeys095.active&&eventAt(tr(),selected))return toast('Для ввода паузы включите N на свободной позиции. Длительность меняется клавишами 1–6 NumPad.');
+ const d=effectiveDuration(duration),next=barEndAt(cursor);
+ if(cursor+d>next){
+  // N entry may advance an entire new rest, never replace an event in the next bar.
+  const v=inputVoice();
+  if(!scoreKeys095.active||tr().events.some(e=>(!v||!voiceNumber(e)||voiceNumber(e)===v)&&
+      (e.t===cursor||overlaps(e,{t:next,d}))))return toast('Для паузы нет свободного места у тактовой черты.');
+ }
+ if(scoreKeys095.active){scoreKeys095.tie=null;scoreKeys095.acc=null}
+ add(null);updateScorePad095()
+}
 function scoreTie095(){
  try{
   const {t,e,m,from}=tieSource45();
@@ -9825,7 +9844,8 @@ function scoreDiatonic075(letter,oct){
  const i='CDEFGAB'.indexOf(letter);return (oct+1)*12+[0,2,4,5,7,9,11][i];
 }
 function scoreLetter095(step,extend=false){
- const k=keyAtTick(cursor).fifths,alter=scoreKeys095.acc??keyAlter(step,k);
+ if(local74()&&scoreKeys095.staff!==tr().id)anchor76();
+ const k=at74(tr(),barAtTick(extend&&selected!==null?selected:cursor)).fifths,alter=scoreKeys095.acc??keyAlter(step,k);
  const origin=scoreKeys095.last??(tr().clef==='bass'?48:60);
  let oct=Math.floor(origin/12)-1,pitches=[oct-1,oct,oct+1].map(o=>({octave:o,step,alter,m:scoreDiatonic075(step,o)+alter})).filter(q=>q.m>=21&&q.m<=108);
  if(extend){
@@ -9835,6 +9855,7 @@ function scoreLetter095(step,extend=false){
  const q=pitches[0];if(!q)return;
  const t=tr(),tie=scoreKeys095.tie,d=effectiveDuration(duration);
  if(tie)return continue45(t,tie,q,d,extend);
+ if(local74()&&extend&&inputVoice()&&voiceNumber(eventAt(tr(),selected))!==inputVoice())return toast('Выберите ноту в голосе ввода');
  const was=chord;scoreKeys095.tie=null;chord=extend;
  const range=past.length,oldTime=cursor;add(q.m,85,q);chord=was;$('chord').classList.toggle('active',chord);
  if(past.length!==range||cursor!==oldTime||scorePitch===q.m)scoreKeys095.last=q.m;
@@ -9842,6 +9863,7 @@ function scoreLetter095(step,extend=false){
 }
 function scoreChangePitch095(dir,octave=false,acc=null){
  const ev=eventAt(tr(),selected);if(!ev?.p.length)return;
+ if(local74()&&inputVoice()&&voiceNumber(ev)!==inputVoice())return toast('Выберите ноту в голосе ввода');
  const m=ev.p.includes(scorePitch)?scorePitch:ev.p[0],old=pitchSpelling(m,ev),k=keyAtTick(ev.t).fifths;
  let spelling;
  if(acc!==null)spelling={...old,alter:acc};
@@ -9850,7 +9872,7 @@ function scoreChangePitch095(dir,octave=false,acc=null){
  const pitch=scoreDiatonic075(spelling.step,spelling.octave)+spelling.alter;
  if(pitch<21||pitch>108||ev.p.some(n=>n===pitch&&n!==m))return toast('Эта высота не доступна для выбранной ноты');
  if(tr().events.some(n=>n!==ev&&n.t<ev.t+ev.d&&n.t+n.d>ev.t&&n.p.includes(pitch)))return toast('Такая же нота уже звучит');
- if(edit(()=>{ev.p=ev.p.map(x=>x===m?pitch:x).sort((a,b)=>a-b);delete ev.spellings?.[m];setScoreSpelling095(ev,pitch,spelling);scorePitch=pitch})!==false){scoreKeys095.last=pitch;preview(pitch,ev.v)}
+ if(edit(()=>{ev.p=ev.p.map(x=>x===m?pitch:x).sort((a,b)=>a-b);moveHead76(ev,m,pitch);delete ev.spellings?.[m];setScoreSpelling095(ev,pitch,spelling);scorePitch=pitch})!==false){scoreKeys095.last=pitch;preview(pitch,ev.v)}
 }
 function scoreAcc095(a){
  if(scoreKeys095.active){scoreKeys095.acc=scoreKeys095.acc===a?null:a;updateScorePad095()}
@@ -9906,6 +9928,161 @@ switchView=function(v){if(v!=='score'&&scoreKeys095.active){scoreKeys095.active=
 const syncBefore095=sync;
 sync=function(all=true){syncBefore095(all);updateScorePad095()};
 sync(false);
+
+// Keep authored data when typing over an ordinary single head. Other note
+// creation and safe rest entry still use add / addVoiceNote.
+function moveHead76(e,from,to){
+ const id=e.noteIdsI3?.[from];
+ if(id&&from!==to){delete e.noteIdsI3[from];e.noteIdsI3[to]=id}
+}
+function replaceEntry76(t,m,d,vn,spelling){
+ const at=cursor;
+ const hits=t.events.filter(e=>e.t===at&&(!vn||voiceNumber(e)===vn));
+ const reject=reason=>{toast(reason);return true};
+ if(!hits.length){
+  if(m!==null&&t.events.some(n=>overlaps(n,{t:at,d})&&n.p.includes(m)))return reject('Эта высота уже звучит в другом голосе');
+  return false
+ }
+ if(hits.length!==1)return reject('Выберите один голос ввода');
+ const e=hits[0];
+ if(e.p.length>1)return reject('Для аккорда выберите отдельную ноту в режиме выделения');
+ if(!e.p.length){
+  let apply;
+  try{apply=rhythmPlan77(t,e,d,m===null?[]:[m])}catch(err){return reject(err.message)}
+  if(edit(()=>{
+   apply();
+   if(m!==null){e.p=[m];setScoreSpelling095(e,m,spelling)}
+   selected=at;scorePitch=m;scoreVoiceSelected=voiceNumber(e)
+  })!==false&&m!==null)preview(m,e.v);
+  return true
+ }
+ const old=e.p[0],flags=tieFlags45(t,e,old);
+ if(flags.start||flags.stop)return reject('Сначала снимите связующую лигу');
+ if(m===null)return reject('Сначала удалите выбранную ноту, затем введите паузу');
+ if(at+d>barStart(512))return reject('Достигнут предел длины');
+ let apply;
+ try{apply=rhythmPlan77(t,e,d,[m])}catch(err){return reject(err.message)}
+ if(edit(()=>{
+  apply();
+  e.p=[m];e.d=d;moveHead76(e,old,m);delete e.spellings?.[old];setScoreSpelling095(e,m,spelling);
+  selected=at;scorePitch=m;scoreVoiceSelected=voiceNumber(e);cursor=at+d;
+  p.bars=Math.max(p.bars,barsForTicks(cursor))
+ })!==false)preview(m,e.v);
+ return true
+}
+
+// Plan against the written lane before edit() takes an undo snapshot.
+// Silence may be implicit or a run of unannotated explicit rests.
+function rhythmPlan77(t,e,d,pitches=e.p,head79=false){
+ const start=e.t,oldEnd=start+e.d,end=start+d,limit=barEndAt(start),v=voiceNumber(e);
+ const plain=n=>!n.p.length&&Object.keys(n).every(k=>['t','d','p','v','voice'].includes(k));
+ const ordinary=n=>{const r=rhythmicInfo(n);return r&&!r.actual};
+ if(head79||e.p.length>1||pitches.length>1){
+  if((!head79&&pitches!==e.p)||t!==tr()||scoreKeys095.active||playing||live||window.voiceTransferPhraseI42?.())
+   throw Error('Остановите воспроизведение и выделите один аккорд.');
+  const ids=e.p.map(m=>e.noteIdsI3?.[m]);
+  if(!ids.every(Boolean)||new Set(ids).size!==ids.length)throw Error('Неоднозначные идентификаторы аккорда.');
+  const first=barStart(barAtTick(start));
+  if(t.events.some(n=>n.t<limit&&n.t+n.d>first&&(!v||!voiceNumber(n)||voiceNumber(n)===v)&&
+    (!ordinary(n.d)||n.tuplet||voiceNumber(n)!==v)))
+   throw Error('В такте есть ритмическая группа или неоднозначный голос.');
+ }
+ if(!ordinary(e.d)||!ordinary(d)||graceOf(e)||e.tuplet||(!e.p.length&&!plain(e)))
+  throw Error('Группа, форшлаг или размеченная пауза не изменены.');
+ if(oldEnd>limit||end>limit)throw Error('Длительность выходит за тактовую черту.');
+ for(const m of e.p){
+  const tie=tieFlags45(t,e,m);
+  if(tie.start||tie.stop)throw Error('Сначала снимите связующую лигу.');
+ }
+ const until=Math.max(oldEnd,end);
+ if((p.clipGroups||[]).some(g=>g.track===t.id&&p.patternLinks?.[g.id]&&start<barStart(g.start+g.length)&&barStart(g.start)<until)||
+    (p.midiClips||[]).some(c=>c.track===t.id&&!c.dawOnly076&&c.start<until&&c.start+c.length>start))
+  throw Error('Сначала отделите связанный клип.');
+ const removed=new Set(),rests=[];
+ function fill(a,b){
+  while(a<b){
+   const n=[2880,1920,1440,960,720,480,360,240,180,120,90,60].find(x=>x<=b-a&&b-a-x!==30);
+   if(!n||(b-a)%30)throw Error('Остаток паузы нельзя записать точно.');
+   rests.push({t:a,d:n,p:[],v:85,...(v?{voice:v}:{})});a+=n
+  }
+ }
+ for(const n of t.events){
+  if(n===e||n.t>=until||n.t+n.d<=start)continue;
+  if(v&&voiceNumber(n)&&voiceNumber(n)!==v){
+   if(n.t<end&&n.p.some(m=>pitches.includes(m)))throw Error('Такая высота звучит в другом голосе.');
+   continue
+  }
+  if(n.t<oldEnd||voiceNumber(n)!==v)throw Error('Неоднозначный голос или аккорд.');
+  if(!plain(n)||!ordinary(n.d)||n.t+n.d>limit)throw Error('Нет свободной паузы до следующего события.');
+  removed.add(n);
+  if(n.t+n.d>end)fill(end,n.t+n.d)
+ }
+ if(end<oldEnd)fill(end,oldEnd);
+ const next=t.events.filter(n=>!removed.has(n)).concat(rests);
+ if(!compatible(next.map(n=>n===e?{...e,d,p:pitches}:n)))throw Error('Не удалось сохранить голоса и длительности.');
+ return ()=>{
+  e.d=d;t.events=next;sortEvents(t.events);cursor=end
+ }
+}
+function resize77(e,base){
+ let apply;
+ try{apply=rhythmPlan77(tr(),e,effectiveDuration(base))}
+ catch(err){toast(err.message);return}
+ if(e.p.length>1)return confirmChord78(e,base);
+ edit(()=>{duration=base;apply()})
+}
+function confirmChord78(e,base){
+ const project=p,t=tr(),d=effectiveDuration(base),before=JSON.stringify(e);
+ const names=e.p.map(m=>{
+  const a=pitchSpelling(m,e);
+  return a.step+(a.alter?accidentalSymbol(a.alter):'')+a.octave
+ });
+ const box=node('div',null,'formstack');
+ const info=rhythmicInfo(d);
+ const apply=btn('Изменить весь аккорд',()=>{
+  $('modal').close();
+  if(p!==project||view!=='score'||tr()!==t||eventAt(t,selected)!==e||JSON.stringify(e)!==before||effectiveDuration(base)!==d)
+   return toast('Выбор изменился. Повторите команду.');
+  let commit;
+  try{commit=rhythmPlan77(t,e,d)}catch(err){return toast(err.message)}
+  edit(()=>{duration=base;commit()});
+ },'primary');
+ apply.id='applyChord78';
+ const cancel=btn('Отмена',()=>$('modal').close());
+ cancel.id='cancelChord78';
+ box.append(node('p',t.name+' · такт '+(barAtTick(e.t)+1)+' · голос '+(voiceNumber(e)||'авто')),
+  node('p',names.join(' + ')),node('p','Все звуки получат длительность 1/'+(1920/info.base)+(info.dot?' с точкой':'')+'. Следующие ноты останутся на месте.'),
+  apply,cancel);
+ modal('Длительность всего аккорда',box);
+ apply.focus()
+}
+
+function chordHead79(step){
+ const t=tr(),e=eventAt(t,selected),m=scorePitch;
+ if(!e?.p.includes(m))return toast('Щёлкните головку ноты.');
+ if(!step&&e.p.length===1)return toast('Последний звук сохранён. Для удаления события нажмите Delete.');
+ if($('rhythmMode').value!=='normal'||Object.keys(e).some(k=>!['t','d','p','v','voice','lyrics','stem','spellings','noteIdsI3'].includes(k)))
+  return toast('Поддержан обычный ритм без дополнительных обозначений.');
+ let next=e.p.filter(x=>x!==m),pitch,spelling;
+ if(step){
+  const alter=keyAlter(step,at74(t,barAtTick(e.t)).fifths);
+  let octave=pitchSpelling(m,e).octave;
+  if('CDEFGAB'.indexOf(step)<='CDEFGAB'.indexOf(pitchSpelling(m,e).step))octave++;
+  pitch=scoreDiatonic075(step,octave)+alter;
+  if(pitch<=m||pitch>108||e.p.some(x=>x===pitch||Math.abs(x-pitch)<=1))
+   return toast('Высота занята, слишком близка или вне диапазона.');
+  spelling=spellingCode({step,octave,alter});
+  next=[...e.p,pitch].sort((a,b)=>a-b)
+ }
+ try{rhythmPlan77(t,e,e.d,next,true)}catch(err){return toast(err.message)}
+ edit(()=>{
+  e.p=next;
+  if(step){e.spellings??={};e.spellings[pitch]=spelling}
+  else if(e.spellings){delete e.spellings[m];if(!Object.keys(e.spellings).length)delete e.spellings}
+  ensureScoreIdsI3(p);
+  scorePitch=pitch??null;scoreVoiceSelected=voiceNumber(e)
+ })
+}
 
 /* Local score import: MusicXML/MXL and explicit companion export for closed .sib files. */
 'use strict';
@@ -18452,6 +18629,13 @@ function picker54(id){
    const editable=e.target?.closest?.('input,textarea,select,[contenteditable]');
    const blocked=document.querySelector('dialog[open]')||!$('popover').hidden||!window.getSelection()?.isCollapsed;
    if(editable){if(removeKey)e.stopImmediatePropagation();return;} // keep native text edit, not the score
+   if(!blocked&&!scoreKeys095.active&&selected!==null&&e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&
+      (e.code==='Delete'||/^Key[A-G]$/.test(e.code))){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!scope())return toast("Остановите воспроизведение и включите режим выбора (↖).");
+    if(!e.repeat)chordHead79(e.code==='Delete'?null:e.code.slice(-1));
+    return
+   }
    if(removeKey){
     // Block the historical document-level remove() even if a popover or text selection is active.
     e.preventDefault();e.stopImmediatePropagation();
