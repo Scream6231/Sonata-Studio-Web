@@ -5381,7 +5381,26 @@ function beamRuns(group){
  }
  return runs;
 }
-function scoreEventX(e,list,xpos){return xpos(e.t)+(!e.implicit?Math.max(0,Math.min(3,list.filter(v=>v.t===e.t).indexOf(e)))*9:0)}
+function scoreEventX(e,list,xpos){
+ const x=xpos(e.t);
+ if(e.implicit)return x;
+ const pair=list.filter(n=>n.t===e.t);
+ // Simple two-voice seconds: stems face out. Keep the left head on the time
+ // anchor and separate both 14-unit click targets, independent of XML order.
+ if(pair.length===2&&pair.includes(e)&&pair.every(n=>n.p.length===1&&
+    [480,960].includes(n.d)&&!n.tuplet&&!graceOf(n)&&!sourceInkFor73(n)&&
+    !n.tieIn&&!n.tieOut&&!stemDirection(n))){
+  const upper=pair.find(n=>voiceNumber(n)===1),lower=pair.find(n=>voiceNumber(n)===2);
+  if(upper&&lower){
+   const high=pitchSpelling(upper.p[0],upper),low=pitchSpelling(lower.p[0],lower);
+   if(pitchDiatonic(high)-pitchDiatonic(low)===1&&
+      [high,low].every(s=>s.alter===keyAlter(s.step,eventKey74(e)))&&
+      !list.some(n=>n.t>e.t&&xpos(n.t)-x<32))
+    return x+(e===upper?15:0)
+  }
+ }
+ return x+Math.max(0,Math.min(3,pair.indexOf(e)))*9
+}
 function beamLayout(events,xpos,sy,clef,meter,start,xFor=null){let groups=[],map=new Map();for(let group of beamGroups(events,meter,start)){let ys=group.flatMap(e=>e.p.map(m=>spelledStaffY(m,sy,clef,e))),up=stemUpFor(group[0],ys,sy),y=up?Math.min(...ys)-31:Math.max(...ys)+31,xs=group.map(e=>(xFor?xFor(e):scoreEventX(e,events,xpos))+(up?5:-5)),layout={up,y,xs,runs:beamRuns(group)};groups.push(layout);for(let e of group)map.set(e,layout)}return {groups,map}}
 function drawBeams(svg,layout){for(let {up,y,xs,runs} of layout.groups)for(let {level,start,end,hook} of runs){let yy=y+(up?1:-1)*(level-1)*7,x1=xs[start],x2=xs[end];if(hook){let i=hook==='forward'?start+1:start-1;x2=x1+Math.sign(xs[i]-x1)*Math.min(12,Math.abs(xs[i]-x1)*.45)}svg.append(el('line',{class:'score-beam','data-level':level,'data-hook':hook,x1,x2,y1:yy,y2:yy,stroke:'#191a1b','stroke-width':4.2,'pointer-events':'none'}))}}
 function beamXMLMap(events){let map=new Map();for(let group of beamGroups(events))for(let {level,start,end,hook} of beamRuns(group))for(let i=start;i<=end;i++){let e=group[i],type=hook?`${hook} hook`:i===start?'begin':i===end?'end':'continue';map.set(e,(map.get(e)||'')+`<beam number="${level}">${type}</beam>`)}return map}
