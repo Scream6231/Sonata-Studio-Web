@@ -1393,7 +1393,7 @@ html.sonata-android103 {--sonata-android-touch:44px}
 <header><div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><rect x="1" y="1" width="40" height="40" rx="12" fill="#22262b" stroke="#373b40"/><path d="M10 24v-5m5 10V14m5 19V9m5 17V16m5 14V12m5 10v-4" stroke="#b9f568" stroke-width="2.6" stroke-linecap="round"/></svg><span>sonata<span class="accent">.</span></span></div><details id="appMenu099"><summary aria-label="Главное меню">☰ <span>Меню</span></summary><nav class="nav"><button data-view="home"><span>⌂</span>Главная</button><button data-view="score" class="active"><span>♫</span>Партитура</button><button data-view="daw"><span>▤</span>DAW</button><button data-view="mixer"><span>☷</span>Микшер</button><button data-view="help"><span>?</span>Обучение</button><small>SONATA STUDIO<br>0.8.30 · Alpha</small></nav></details><span class="tagline">Нотная студия</span><div class="grow"></div><span id="saveState" class="save-state">● Локальный проект</span><button id="theme" title="Сменить тему" aria-label="Сменить тему">◐</button><button id="settings" title="Настройки" aria-label="Настройки">⚙</button></header>
 <div class="layout"><aside id="sampleSidebar099" aria-label="Браузер звуков" hidden></aside>
 <main><div id="scoreView" class="view scoreview"><div class="transport"><button id="fileMenu">▤ <span>Файл</span> ⌄</button><div class="cluster"><button id="undo" title="Отменить (Ctrl+Z)">↶</button><button id="redo" title="Повторить (Ctrl+Y)">↷</button></div><div class="cluster"><button id="play" class="primary round" aria-label="Воспроизвести">▶</button><button id="stop" aria-label="Остановить">■</button><span id="clock">0:00</span></div><label class="compact">♩ <input id="tempo" aria-label="Темп" type="number" min="30" max="240" value="100"></label><select id="meter" aria-label="Размер"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>5/4</option><option>6/4</option><option>3/8</option><option>5/8</option><option>7/8</option><option>9/8</option><option>12/8</option></select><button id="meterMap" title="Смена размера по тактам">Размер-карта</button><button id="tempoMap" title="Изменения темпа по тактам">Темп-карта</button><button id="keySignature" title="Начальная тональность">C major</button><button id="keyMap" title="Смена тональности по тактам">Тон-карта</button><button id="scoreLayout" title="Настройки нотного листа">Вёрстка</button><button id="scoreRepeats" title="Повторы и альтернативные концовки">Репризы</button><button id="scoreParts" title="Инструментальные партии">Партии</button><div class="grow"></div><button id="instruments" class="outline">▱ <span>Инструменты</span></button><button id="print" title="Печать">▣</button></div>
-<div class="editbar"><button id="selectMode" title="Выбор ноты">↖</button><div id="durations" class="durations"></div><button id="dot" title="Нота с точкой">·</button><button id="rest" title="Вставить паузу. В двух голосах при выборе ↖ одиночной четверти или восьмой — заменить её паузой (Num 0). На паузе нажмите A–G или клавишу пианино.">Пауза</button><button id="chord" title="Добавлять ноты к выбранной. В режиме выбора щёлкните головку. Shift+A–G добавляет звук выше неё, Shift+Delete убирает только её.">Аккорд</button><button id="tieNote" title="Соединить выбранную ноту со следующей той же высоты">Лига</button><button id="triplet91" title="Alt+Shift+T · Выделите первую из трёх восьмых одного голоса. Триоль займёт четверть, затем восьмая пауза.">Триоль 3:2</button><select id="rhythmMode" aria-label="Ритмическая группа" title="Обычные длительности, триоли и квинтоли"><option value="normal">Ритм</option><option value="3">3:2 · триоль</option><option value="5">5:4 · квинтоль</option></select><button id="expressionNote" title="Динамика и артикуляция">𝆑 Штрихи</button><button id="rangeNote" title="Crescendo, diminuendo, фразировочные лиги">Фраза</button><button id="graceNote" title="Короткий или длинный форшлаг">Форшлаг</button><button id="ornamentNote" title="Трели, морденты, группетто">tr Мелизмы</button><select id="voiceInput" aria-label="Голос ввода" title="Выбор голоса для ввода нот"><option value="0">Голос · авто</option><option value="1">Голос 1</option><option value="2">Голос 2</option><option value="3">Голос 3</option><option value="4">Голос 4</option></select><button id="voiceNote" title="Голос и направление штиля выбранной ноты">Голос / штиль</button><button id="sharp" title="Повысить выбранную ноту">♯</button><button id="flat" title="Понизить выбранную ноту">♭</button><button id="spellNote" title="Энгармоническая замена без изменения звука">♯/♭</button><button id="delete" title="Удалить выбранную ноту">⌫</button><div class="grow"></div><button id="addBar" title="Добавить такт">+ Такт</button></div>
+<div class="editbar"><button id="selectMode" title="Выбор ноты">↖</button><div id="durations" class="durations"></div><button id="dot" title="Нота с точкой">·</button><button id="rest" title="Вставить паузу. В двух голосах при выборе ↖ одиночной четверти или восьмой — заменить её паузой (Num 0). На паузе нажмите A–G или клавишу пианино.">Пауза</button><button id="chord" title="Добавлять ноты к выбранной. В режиме выбора щёлкните головку. Shift+A–G добавляет звук выше неё, Shift+Delete убирает только её.">Аккорд</button><button id="tieNote" title="Соединить выбранную ноту со следующей той же высоты">Лига</button><button id="triplet91" title="Alt+Shift+T · Выберите четвертную паузу для ввода трёх нот или первую из трёх восьмых для сжатия с паузой.">Триоль 3:2</button><select id="rhythmMode" aria-label="Ритмическая группа" title="Обычные длительности, триоли и квинтоли"><option value="normal">Ритм</option><option value="3">3:2 · триоль</option><option value="5">5:4 · квинтоль</option></select><button id="expressionNote" title="Динамика и артикуляция">𝆑 Штрихи</button><button id="rangeNote" title="Crescendo, diminuendo, фразировочные лиги">Фраза</button><button id="graceNote" title="Короткий или длинный форшлаг">Форшлаг</button><button id="ornamentNote" title="Трели, морденты, группетто">tr Мелизмы</button><select id="voiceInput" aria-label="Голос ввода" title="Выбор голоса для ввода нот"><option value="0">Голос · авто</option><option value="1">Голос 1</option><option value="2">Голос 2</option><option value="3">Голос 3</option><option value="4">Голос 4</option></select><button id="voiceNote" title="Голос и направление штиля выбранной ноты">Голос / штиль</button><button id="sharp" title="Повысить выбранную ноту">♯</button><button id="flat" title="Понизить выбранную ноту">♭</button><button id="spellNote" title="Энгармоническая замена без изменения звука">♯/♭</button><button id="delete" title="Удалить выбранную ноту">⌫</button><div class="grow"></div><button id="addBar" title="Добавить такт">+ Такт</button></div>
 <div class="work"><div class="canvas" id="canvas"><article id="paper" class="paper"><div id="scoreHeading" class="scoreheading"><button id="rename" title="Название и автор">Новая партитура</button><div id="author"></div></div><svg id="score" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Партитура"></svg></article></div></div>
 <div class="statusbar"><button id="trackPrev" title="Предыдущий стан">‹</button><span id="trackLabel"></span><button id="trackNext" title="Следующий стан">›</button><span id="position"></span><div class="grow"></div><button id="zoomOut">−</button><span id="zoomLabel">100%</span><button id="zoomIn">+</button><button id="toggleKeys" title="Показать или скрыть клавиатуру">▥ Клавиши</button></div>
 <div id="keyboardPanel" class="keyboard-panel"><div class="key-controls"><button id="live" title="Свободная игра без записи">Игра</button><button id="midi" title="Подключить MIDI">MIDI</button><button id="octDown" title="Октава вниз">−8va</button><button id="octUp" title="Октава вверх">+8va</button></div><div id="keys" class="keys"></div></div></div>
@@ -4159,7 +4159,9 @@ function drawTuplets(svg,events,xpos,sy,clef,layout){for(let voice of notationVo
   x1=beam.xs[0]-3;x2=beam.xs.at(-1)+3;mid=(x1+x2)/2;
   y=beam.y+(beam.up?-12:12)
  }
- let g=el('g',{class:'score-tuplet','pointer-events':'none',color:'#191a1b'});if(group.events.length>1){let attr={stroke:'currentColor','stroke-width':1,fill:'none'};g.append(el('path',{...attr,d:`M${x1} ${y+(beam&&!beam.up?-5:5)} V${y} H${mid-6} M${mid+6} ${y} H${x2} V${y+(beam&&!beam.up?-5:5)}`}))}g.append(el('text',{x:mid,y:y+4,'text-anchor':'middle','font-size':12,fill:'currentColor'},String(group.actual)));svg.append(g)}}
+ const below92=group.complete&&a.d===160&&voiceNumber(a)===2&&group.events.some(n=>!n.p.length);
+ if(below92)y=Math.max(sy+62,...group.events.flatMap(n=>n.p.map(m=>spelledStaffY(m,sy,clef,n)+44)));
+ let g=el('g',{class:'score-tuplet','pointer-events':'none',color:'#191a1b'});if(group.events.length>1){let attr={stroke:'currentColor','stroke-width':1,fill:'none'};g.append(el('path',{...attr,d:`M${x1} ${y+(below92||beam&&!beam.up?-5:5)} V${y} H${mid-6} M${mid+6} ${y} H${x2} V${y+(below92||beam&&!beam.up?-5:5)}`}))}g.append(el('text',{x:mid,y:y+4,'text-anchor':'middle','font-size':12,fill:'currentColor'},String(group.actual)));svg.append(g)}}
 function rhythmicXML(e){let r=rhythmicInfo(e.d);if(!r)return '';return `<type>${noteType(r.base)}</type>${r.dot?'<dot/>':''}${r.actual?`<time-modification><actual-notes>${r.actual}</actual-notes><normal-notes>${r.normal}</normal-notes></time-modification>`:''}`}
 function notationXML(e,mark,phrase=''){let tie=(e.tieIn?'<tied type="stop"/>':'')+(e.tieOut?'<tied type="start"/>':'');let art=!e.tieIn&&expressionFields(e).articulation?`<articulations><${e.articulation}/></articulations>`:'';let tup=(mark?.start?'<tuplet type="start" number="1" bracket="yes"/>':'')+(mark?.stop?'<tuplet type="stop" number="1"/>':'');let ornament=ornamentXML(e);return tie||art||tup||phrase||ornament?`<notations>${tie}${phrase}${tup}${art}${ornament}</notations>`:''}
 function dynamicXML(e,voice){return !e.tieIn&&expressionFields(e).dynamic?`<direction placement="below"><direction-type><dynamics><${e.dynamic}/></dynamics></direction-type><voice>${voice}</voice></direction>`:''}
@@ -5590,7 +5592,7 @@ function scoreNoteHit(g,e,x,sy,clef,ti,center84){
   g.addEventListener('click',ev=>selectPitch(ev,e.p[0]));
  }else{
   if(center84!==undefined){
-   const h=e.d===60?36:e.d===240?20:28;
+   const h=e.d===60?36:[160,240].includes(e.d)?20:28;
    const hit=el('rect',{x:x-9,y:sy+center84-h/2,width:18,height:h,fill:'transparent','pointer-events':'all',class:'rest-hit84'});
    g.append(hit);g.addEventListener('click',ev=>selectPitch(ev,null));return
   }
@@ -5607,7 +5609,7 @@ function voicePicker83(){
      (scoreKeys095.active?cursor!==selected:!selectMode)||
      (window.voiceTransferPhraseI42?.()&&window.scorePhraseContextI52?.()?.mode!=='line'))return;
   const a=tr().events.filter(n=>n.t===selected);
-  if(a.length!==2||!a.every(n=>n.p.length===1||(!n.p.length&&[60,120,240,480].includes(n.d))))return;
+  if(a.length!==2||!a.every(n=>n.p.length===1||(!n.p.length&&[60,120,160,240,480].includes(n.d))))return;
   const rows=[1,2].map(v=>a.find(n=>voiceNumber(n)===v));
   if(rows.every(Boolean)&&rows.includes(eventAt(tr(),selected)))return rows
  };
@@ -5649,12 +5651,12 @@ function restLayout84(events,sy,clef){
  const offsets=new Map(),lyrics=new Map();
  for(const r of events){
   const v=voiceNumber(r);
-  if(r.p.length||![1,2].includes(v)||![60,120,240,480].includes(r.d)||r.tuplet)continue;
+  if(r.p.length||![1,2].includes(v)||![60,120,160,240,480].includes(r.d)||r.tuplet)continue;
   const other=events.find(n=>voiceNumber(n)===3-v&&n.t<=r.t&&r.t<n.t+n.d);
   if(!other||other.p.length>1||graceOf(other)||other.tuplet)continue;
   const dir=stemDirection(other);
   if(dir&&dir!==(v===1?'down':'up'))continue;
-  const up=v===1,h=r.d===60?18:r.d===240?9:14;
+  const up=v===1,h=r.d===60?18:[160,240].includes(r.d)?9:14;
   let center=up?4:36;
   if(other.p.length){
    const y=spelledStaffY(other.p[0],sy,clef,other)-sy;
@@ -10071,6 +10073,8 @@ function scoreDiatonic075(letter,oct){
  const i='CDEFGAB'.indexOf(letter);return (oct+1)*12+[0,2,4,5,7,9,11][i];
 }
 function scoreLetter095(step,extend=false){
+ const slot=eventAt(tr(),selected);
+ if(slot?.d===160&&!slot.p.length&&cursor===selected&&!extend)return fillRest92(tr(),slot,step);
  if(local74()&&scoreKeys095.staff!==tr().id)anchor76();
  const k=at74(tr(),barAtTick(extend&&selected!==null?selected:cursor)).fifths,alter=scoreKeys095.acc??keyAlter(step,k);
  const origin=scoreKeys095.last??(tr().clef==='bass'?48:60);
@@ -10323,11 +10327,16 @@ function chordHead79(step){
 
 // Selection-mode replacement keeps the written span, independent of the input pad.
 function replaceRest84(value){
+ if(view==='score'&&!p.exact49&&scoreKeys095.active&&!live&&selected!==null&&cursor===selected){
+  const slot=eventAt(tr(),selected);
+  if(value!==null&&slot?.d===160&&!slot.p.length){fillRest92(tr(),slot,value);return true}
+ }
  if(view!=='score'||p.exact49||!selectMode||scoreKeys095.active||live||selected===null)return false;
  const t=tr(),e=eventAt(t,selected),v=voiceNumber(e),remove=value===null;
  if(!e||!v||(!remove&&e.p.length))return false;
  const bar=barAtTick(e.t),start=barStart(bar),limit=barEndAt(e.t);
  const lane=t.events.filter(n=>n.t<limit&&n.t+n.d>start);
+ if(!remove&&e.d===160){fillRest92(t,e,value);return true}
  if(!lane.some(n=>voiceNumber(n)&&voiceNumber(n)!==v))return false;
  const reject=msg=>{toast(msg);return true};
  if(playing||chord||window.voiceTransferPhraseI42?.()||scoreVoiceSelected!==v||
@@ -10394,6 +10403,7 @@ function dotSelected87(){
 function triplet91(){
  if(view!=='score'||p.exact49)return;
  const e=dottedTarget87(),v=voiceNumber(e),t=tr();
+ if(e?.d===480&&!e.p.length)return splitRest92(t,e);
  if(!e||e.d!==240||playing||live||chord||scoreVoiceSelected!==v||
     $('rhythmMode').value!=='normal'||window.voiceTransferPhraseI42?.())
   return toast('В режиме выбора укажите первую восьмую голоса 1 или 2. Ритм — обычный.');
@@ -10435,6 +10445,59 @@ window.addEventListener('keydown',ev=>{
     ev.target.closest?.('input,textarea,select,[contenteditable],dialog')||document.querySelector('dialog[open]'))return;
  ev.preventDefault();ev.stopImmediatePropagation();if(!ev.repeat)triplet91()
 },true);
+
+// Three ordinary written eighths in the time of a quarter. The events themselves
+// identify the group, so partially filled groups survive save and undo.
+function restGroup92(t,e,split=false){
+ const a=barStart(barAtTick(e.t)),end=barEndAt(e.t),meter=meterAtBar(barAtTick(e.t)),v=voiceNumber(e);
+ if(![1,2].includes(v)||scoreVoiceSelected!==v||playing||live||chord||window.voiceTransferPhraseI42?.()||
+    $('rhythmMode').value!=='normal'||!['4/4','6/8'].includes(meter))return;
+ const bar=t.events.filter(n=>n.t<end&&n.t+n.d>a);
+ if(bar.some(n=>![1,2].includes(voiceNumber(n))))return;
+ const lane=bar.filter(n=>voiceNumber(n)===v).sort((x,y)=>x.t-y.t);
+ const group=split?[e]:tupletGroups(lane).find(g=>g.complete&&g.events.includes(e))?.events;
+ if(!group||group.some((n,i)=>n.t!==group[0].t+i*160||n.d!==(split?480:160)||n.p.length>1||
+    n.tieIn||n.tieOut||n.tuplet||cleanBeams827(n).length||graceOf(n)||stemDirection(n)||
+    n.p.some(m=>tieFlags45(t,n,m).start||tieFlags45(t,n,m).stop)))return;
+ const start=group[0].t,b=start+480;
+ if((start-a)%(meter==='6/8'?720:480)||b>end||
+    Object.keys(e).some(k=>!['t','d','p','v','voice'].includes(k))||
+    lane.some(n=>!group.includes(n)&&((n.t<b&&n.t+n.d>start)||rhythmicInfo(n.d)?.actual))||
+    t.ranges?.some(r=>(!r.voice||r.voice===v)&&r.start<b&&r.end>=start)||
+    t.freeLyrics097?.some(x=>x.t>=start&&x.t<b)||
+    (p.clipGroups||[]).some(g=>g.track===t.id&&(p.patternLinks?.[g.id]||linkInfo(p,g))&&start<barStart(g.start+g.length)&&barStart(g.start)<b)||
+    (p.midiClips||[]).some(c=>c.track===t.id&&!c.dawOnly076&&c.start<b&&c.start+c.length>start))return;
+ return group
+}
+function splitRest92(t,e){
+ if(!restGroup92(t,e,true))return toast('Нужна простая четвертная пауза голоса 1 или 2 на доле без лиг, групп и связанных клипов.');
+ const next=t.events.filter(n=>n!==e).concat([0,160,320].map(dt=>({...e,t:e.t+dt,d:160})));
+ next.sort((a,b)=>a.t-b.t);
+ if(!compatible(next))return toast('Невозможно сохранить ритм голосов.');
+ edit(()=>{t.events=next;cursor=selected=e.t;scorePitch=null});
+ toast('Триоль создана. Введите A–G или нажмите клавиши пианино.')
+}
+function fillRest92(t,e,value){
+ const group=restGroup92(t,e),v=voiceNumber(e);
+ if(!group||scoreKeys095.acc!=null||scoreKeys095.tie)return toast('Выберите свободную позицию простой триоли без связей и ручных знаков.');
+ let pitch=value,spelling;
+ if(typeof value==='string'){
+  const alter=keyAlter(value,at74(t,barAtTick(e.t)).fifths);
+  const target=scoreClef(t.clef).bottom+(v===1?10:3);
+  pitch=Array.from({length:9},(_,o)=>scoreDiatonic075(value,o)+alter)
+   .filter(m=>m>=21&&m<=108).sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))[0];
+  spelling={step:value,alter,octave:Math.floor((pitch-alter)/12)-1}
+ }
+ if(!Number.isInteger(pitch)||pitch<21||pitch>108||t.events.some(n=>n.t<e.t+160&&n.t+n.d>e.t&&n.p.includes(pitch)))
+  return toast('Высота недоступна или занята другим голосом.');
+ const next=group.slice(group.indexOf(e)+1).find(n=>!n.p.length);
+ const ok=edit(()=>{
+  e.p=[pitch];setScoreSpelling095(e,pitch,spelling);ensureScoreIdsI3(p);
+  selected=cursor=next?.t??e.t;scoreVoiceSelected=v;scorePitch=next?null:pitch;
+  if(!next){scoreKeys095.active=false;selectMode=true}
+ });
+ if(ok!==false)preview(pitch,e.v)
+}
 
 /* Local score import: MusicXML/MXL and explicit companion export for closed .sib files. */
 'use strict';
