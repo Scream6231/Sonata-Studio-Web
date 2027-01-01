@@ -1393,7 +1393,7 @@ html.sonata-android103 {--sonata-android-touch:44px}
 <header><div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><rect x="1" y="1" width="40" height="40" rx="12" fill="#22262b" stroke="#373b40"/><path d="M10 24v-5m5 10V14m5 19V9m5 17V16m5 14V12m5 10v-4" stroke="#b9f568" stroke-width="2.6" stroke-linecap="round"/></svg><span>sonata<span class="accent">.</span></span></div><details id="appMenu099"><summary aria-label="Главное меню">☰ <span>Меню</span></summary><nav class="nav"><button data-view="home"><span>⌂</span>Главная</button><button data-view="score" class="active"><span>♫</span>Партитура</button><button data-view="daw"><span>▤</span>DAW</button><button data-view="mixer"><span>☷</span>Микшер</button><button data-view="help"><span>?</span>Обучение</button><small>SONATA STUDIO<br>0.8.30 · Alpha</small></nav></details><span class="tagline">Нотная студия</span><div class="grow"></div><span id="saveState" class="save-state">● Локальный проект</span><button id="theme" title="Сменить тему" aria-label="Сменить тему">◐</button><button id="settings" title="Настройки" aria-label="Настройки">⚙</button></header>
 <div class="layout"><aside id="sampleSidebar099" aria-label="Браузер звуков" hidden></aside>
 <main><div id="scoreView" class="view scoreview"><div class="transport"><button id="fileMenu">▤ <span>Файл</span> ⌄</button><div class="cluster"><button id="undo" title="Отменить (Ctrl+Z)">↶</button><button id="redo" title="Повторить (Ctrl+Y)">↷</button></div><div class="cluster"><button id="play" class="primary round" aria-label="Воспроизвести">▶</button><button id="stop" aria-label="Остановить">■</button><span id="clock">0:00</span></div><label class="compact">♩ <input id="tempo" aria-label="Темп" type="number" min="30" max="240" value="100"></label><select id="meter" aria-label="Размер"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option><option>5/4</option><option>6/4</option><option>3/8</option><option>5/8</option><option>7/8</option><option>9/8</option><option>12/8</option></select><button id="meterMap" title="Смена размера по тактам">Размер-карта</button><button id="tempoMap" title="Изменения темпа по тактам">Темп-карта</button><button id="keySignature" title="Начальная тональность">C major</button><button id="keyMap" title="Смена тональности по тактам">Тон-карта</button><button id="scoreLayout" title="Настройки нотного листа">Вёрстка</button><button id="scoreRepeats" title="Повторы и альтернативные концовки">Репризы</button><button id="scoreParts" title="Инструментальные партии">Партии</button><div class="grow"></div><button id="instruments" class="outline">▱ <span>Инструменты</span></button><button id="print" title="Печать">▣</button></div>
-<div class="editbar"><button id="selectMode" title="Выбор ноты">↖</button><div id="durations" class="durations"></div><button id="dot" title="Нота с точкой">·</button><button id="rest" title="Вставить паузу. В двух голосах при выборе ↖ одиночной четверти или восьмой — заменить её паузой (Num 0). На паузе нажмите A–G или клавишу пианино.">Пауза</button><button id="chord" title="Добавлять ноты к выбранной. В режиме выбора щёлкните головку. Shift+A–G добавляет звук выше неё, Shift+Delete убирает только её.">Аккорд</button><button id="tieNote" title="Соединить выбранную ноту со следующей той же высоты">Лига</button><button id="triplet91" title="Alt+Shift+T · Выберите четвертную паузу для ввода трёх нот или первую из трёх восьмых для сжатия с паузой.">Триоль 3:2</button><select id="rhythmMode" aria-label="Ритмическая группа" title="Обычные длительности, триоли и квинтоли"><option value="normal">Ритм</option><option value="3">3:2 · триоль</option><option value="5">5:4 · квинтоль</option></select><button id="expressionNote" title="Динамика и артикуляция">𝆑 Штрихи</button><button id="rangeNote" title="Crescendo, diminuendo, фразировочные лиги">Фраза</button><button id="graceNote" title="Короткий или длинный форшлаг">Форшлаг</button><button id="ornamentNote" title="Трели, морденты, группетто">tr Мелизмы</button><select id="voiceInput" aria-label="Голос ввода" title="Выбор голоса для ввода нот"><option value="0">Голос · авто</option><option value="1">Голос 1</option><option value="2">Голос 2</option><option value="3">Голос 3</option><option value="4">Голос 4</option></select><button id="voiceNote" title="Голос и направление штиля выбранной ноты">Голос / штиль</button><button id="sharp" title="Повысить выбранную ноту">♯</button><button id="flat" title="Понизить выбранную ноту">♭</button><button id="spellNote" title="Энгармоническая замена без изменения звука">♯/♭</button><button id="delete" title="Удалить выбранную ноту">⌫</button><div class="grow"></div><button id="addBar" title="Добавить такт">+ Такт</button></div>
+<div class="editbar"><button id="selectMode" title="Выбор ноты">↖</button><div id="durations" class="durations"></div><button id="dot" title="Нота с точкой">·</button><button id="rest" title="В режиме ↖ замените выбранную простую ноту паузой той же длительности (Num 0). Доступно для восьмой триоли. На паузе нажмите A–G или клавишу пианино.">Пауза</button><button id="chord" title="Добавлять ноты к выбранной. В режиме выбора щёлкните головку. Shift+A–G добавляет звук выше неё, Shift+Delete убирает только её.">Аккорд</button><button id="tieNote" title="Соединить выбранную ноту со следующей той же высоты">Лига</button><button id="triplet91" title="Alt+Shift+T · Выберите четвертную паузу для ввода трёх нот или первую из трёх восьмых для сжатия с паузой. На пустой триоли — свернуть в четвертную паузу.">Триоль 3:2</button><select id="rhythmMode" aria-label="Ритмическая группа" title="Обычные длительности, триоли и квинтоли"><option value="normal">Ритм</option><option value="3">3:2 · триоль</option><option value="5">5:4 · квинтоль</option></select><button id="expressionNote" title="Динамика и артикуляция">𝆑 Штрихи</button><button id="rangeNote" title="Crescendo, diminuendo, фразировочные лиги">Фраза</button><button id="graceNote" title="Короткий или длинный форшлаг">Форшлаг</button><button id="ornamentNote" title="Трели, морденты, группетто">tr Мелизмы</button><select id="voiceInput" aria-label="Голос ввода" title="Выбор голоса для ввода нот"><option value="0">Голос · авто</option><option value="1">Голос 1</option><option value="2">Голос 2</option><option value="3">Голос 3</option><option value="4">Голос 4</option></select><button id="voiceNote" title="Голос и направление штиля выбранной ноты">Голос / штиль</button><button id="sharp" title="Повысить выбранную ноту">♯</button><button id="flat" title="Понизить выбранную ноту">♭</button><button id="spellNote" title="Энгармоническая замена без изменения звука">♯/♭</button><button id="delete" title="Удалить выбранную ноту">⌫</button><div class="grow"></div><button id="addBar" title="Добавить такт">+ Такт</button></div>
 <div class="work"><div class="canvas" id="canvas"><article id="paper" class="paper"><div id="scoreHeading" class="scoreheading"><button id="rename" title="Название и автор">Новая партитура</button><div id="author"></div></div><svg id="score" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Партитура"></svg></article></div></div>
 <div class="statusbar"><button id="trackPrev" title="Предыдущий стан">‹</button><span id="trackLabel"></span><button id="trackNext" title="Следующий стан">›</button><span id="position"></span><div class="grow"></div><button id="zoomOut">−</button><span id="zoomLabel">100%</span><button id="zoomIn">+</button><button id="toggleKeys" title="Показать или скрыть клавиатуру">▥ Клавиши</button></div>
 <div id="keyboardPanel" class="keyboard-panel"><div class="key-controls"><button id="live" title="Свободная игра без записи">Игра</button><button id="midi" title="Подключить MIDI">MIDI</button><button id="octDown" title="Октава вниз">−8va</button><button id="octUp" title="Октава вверх">+8va</button></div><div id="keys" class="keys"></div></div></div>
@@ -10336,7 +10336,11 @@ function replaceRest84(value){
  if(!e||!v||(!remove&&e.p.length))return false;
  const bar=barAtTick(e.t),start=barStart(bar),limit=barEndAt(e.t);
  const lane=t.events.filter(n=>n.t<limit&&n.t+n.d>start);
- if(!remove&&e.d===160){fillRest92(t,e,value);return true}
+ if(e.d===160){
+  if(remove)clearTriplet94(t,e);
+  else fillRest92(t,e,value);
+  return true
+ }
  if(!lane.some(n=>voiceNumber(n)&&voiceNumber(n)!==v))return false;
  const reject=msg=>{toast(msg);return true};
  if(playing||chord||window.voiceTransferPhraseI42?.()||scoreVoiceSelected!==v||
@@ -10403,6 +10407,8 @@ function dotSelected87(){
 function triplet91(){
  if(view!=='score'||p.exact49)return;
  const e=dottedTarget87(),v=voiceNumber(e),t=tr();
+ const slot=selectMode&&!scoreKeys095.active&&selected!==null?eventAt(t,selected):null;
+ if(slot?.d===160&&!slot.p.length)return foldTriplet94(t,slot);
  if(e?.d===480&&!e.p.length)return splitRest92(t,e);
  if(!e||e.d!==240||playing||live||chord||scoreVoiceSelected!==v||
     $('rhythmMode').value!=='normal'||window.voiceTransferPhraseI42?.())
@@ -10448,7 +10454,7 @@ window.addEventListener('keydown',ev=>{
 
 // Three ordinary written eighths in the time of a quarter. The events themselves
 // identify the group, so partially filled groups survive save and undo.
-function restGroup92(t,e,split=false){
+function restGroup92(t,e,split=false,clear=false){
  const a=barStart(barAtTick(e.t)),end=barEndAt(e.t),meter=meterAtBar(barAtTick(e.t)),v=voiceNumber(e);
  if(![1,2].includes(v)||scoreVoiceSelected!==v||playing||live||chord||window.voiceTransferPhraseI42?.()||
     $('rhythmMode').value!=='normal'||!['4/4','6/8'].includes(meter))return;
@@ -10472,7 +10478,7 @@ function restGroup92(t,e,split=false){
  if(!group||(split&&(e.d!==480||e.p.length)))return;
  const start=group[0].t,b=start+480;
  if((start-a)%beat||b>end||
-    Object.keys(e).some(k=>!['t','d','p','v','voice'].includes(k))||
+    !plainSlot94(e,clear)||
     t.ranges?.some(r=>(!r.voice||r.voice===v)&&r.start<b&&r.end>=start)||
     t.freeLyrics097?.some(x=>x.t>=start&&x.t<b)||
     (p.clipGroups||[]).some(g=>g.track===t.id&&(p.patternLinks?.[g.id]||linkInfo(p,g))&&start<barStart(g.start+g.length)&&barStart(g.start)<b)||
@@ -10507,6 +10513,35 @@ function fillRest92(t,e,value){
   if(!next){scoreKeys095.active=false;selectMode=true}
  });
  if(ok!==false)preview(pitch,e.v)
+}
+
+// Removing a pitch is destructive. Only plain, unlinked heads may become rests.
+function plainSlot94(e,clear=false){
+ return Object.keys(e).every(k=>['t','d','p','v','voice'].includes(k)||
+  (clear&&['spellings','noteIdsI3'].includes(k)))
+}
+function clearTriplet94(t,e){
+ if(!e.p.length)return toast('Здесь уже пауза. Для ввода нажмите A–G или клавишу пианино.');
+ const m=e.p[0],id=e.noteIdsI3?.[m],v=voiceNumber(e);
+ if(!restGroup92(t,e,false,true)||!id||
+    p.sourceXmlIdentity72?.notes?.some(n=>n.internal===id)||
+    t.scoreDirections?.some(x=>x.tick===e.t)||
+    t.events.some(n=>n!==e&&n.t<e.t+160&&n.t+n.d>e.t&&n.p.includes(m)))
+  return toast('Проверьте текст, лиги, унисон, связи и обозначения. Нота триоли не изменена.');
+ edit(()=>{
+  e.p=[];delete e.spellings;delete e.noteIdsI3;
+  selected=cursor=e.t;scorePitch=null;scoreVoiceSelected=v
+ })
+}
+function foldTriplet94(t,e){
+ const group=restGroup92(t,e);
+ if(!group||group.some(n=>n.p.length||!plainSlot94(n)||n.v!==e.v)||
+    t.scoreDirections?.some(x=>x.tick>=group[0].t&&x.tick<group[0].t+480))
+  return toast('Свернуть можно только три простые паузы одной свободной триоли.');
+ const first=group[0],next=t.events.filter(n=>!group.includes(n)).concat({...first,d:480});
+ next.sort((a,b)=>a.t-b.t);
+ if(!compatible(next))return toast('Невозможно сохранить ритм голосов.');
+ edit(()=>{t.events=next;selected=cursor=first.t;scoreVoiceSelected=voiceNumber(first);scorePitch=null})
 }
 
 /* Local score import: MusicXML/MXL and explicit companion export for closed .sib files. */
