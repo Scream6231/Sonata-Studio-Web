@@ -4069,26 +4069,43 @@ function drawTies(g,e,x,x0,w,sy,clef,xpos,end,bi,cols,t,row,cache,si){
   const outgoing=e.tieOut||(flags.start&&at===src.t+src.d);
   const begin=incoming&&bi===row.first&&e.t===barStart(bi);
   if(!begin&&!outgoing)continue;
-  const side=voiceNumber(e)===2||voiceNumber(e)===4?-1:1;
+  const v=voiceNumber(e);
+  // In simple simultaneous voices, keep the arc outside the two heads.
+  const peers=flags.start||flags.stop?cache[bi].lists[si].filter(n=>n.t===e.t&&n.p.length):[];
+  const other=peers.find(n=>voiceNumber(n)===3-v);
+  const outward=[1,2].includes(v)&&peers.length===2&&other&&e.p.length===1&&other.p.length===1&&
+   (v===1?1:-1)*(spelledStaffY(other.p[0],sy,clef,other)-spelledStaffY(m,sy,clef,e))>=5;
+  const side=(outward?-1:1)*(v===2||v===4?-1:1);
   const y=spelledStaffY(m,sy,clef,e)+side*7,cx=head(e,m,bi,x);
-  function arc(kind,split,a,b){
+  function arc(kind,split,a,b,gap=null){
    if(b<=a)return;
-   const bend=Math.min(15,Math.max(5,(b-a)*.35));
+   const bend=Math.min(outward?22:15,Math.max(5,(b-a)*.35));
+   // Clip a quadratic at the signature, preserving the original tangents.
+   function segment(u,z){
+    const x=t=>a+(b-a)*t,h=t=>y+2*side*bend*t*(1-t);
+    return `M${x(u)} ${h(u)} Q${x((u+z)/2)} ${h(u)+side*bend*(1-2*u)*(z-u)} ${x(z)} ${h(z)}`
+   }
+   const d=gap&&gap[0]>a&&gap[1]<b?
+    segment(0,(gap[0]-a)/(b-a))+' '+segment((gap[1]-a)/(b-a),1):segment(0,1);
    g.append(el('path',{class:kind,'data-tie-pitch':m,'data-tie-kind':split?'split':'explicit',
-    d:`M${a} ${y} Q${(a+b)/2} ${y+side*bend} ${b} ${y}`,
+    d,
     stroke:'currentColor',fill:'none','stroke-width':1.4,'pointer-events':'none'}));
   }
   if(begin)arc('tie-in',e.tieIn,x0+2,cx-5);
   if(!outgoing)continue;
-  let target=x0+w-2;
+  let target=x0+w-2,gap=null;
   if(at!==end||bi+1<row.last){
    const bar=at===end?bi+1:bi,c=cache[bar],list=c.lists[si];
    const pos=tick=>(c.x0??(bar===bi?x0:x0+w))+c.spacing.x(tick);
    const n=list.find(a=>a.t===at&&a.p.includes(m)&&voiceNumber(a)===voiceNumber(e));
    if(!n)continue;
-   target=head(n,m,bar,scoreEventX(n,list,pos))-5;
+   target=head(n,m,bar,scoreEventX(n,list,pos))-(outward&&v===2?9:5);
+   if(at===end&&c.meterExtra){
+    const boundary=c.x0??(x0+w);
+    gap=[boundary+4,boundary+c.repeatExtra+c.keyExtra+c.meterExtra-4];
+   }
   }
-  arc('tie-out',e.tieOut,cx+5,target);
+  arc('tie-out',e.tieOut,cx+(outward&&v===1?9:5),target,gap);
  }
 }
 function tieXML(e,notation){if(!e.tieIn&&!e.tieOut)return '';let tag=notation?'tied':'tie',a=(e.tieIn?`<${tag} type="stop"/>`:'')+(e.tieOut?`<${tag} type="start"/>`:'');return notation?`<notations>${a}</notations>`:a}
