@@ -3676,7 +3676,7 @@ function render(){if(p.exact49)return render49();prepareSourceInk73();const svg=
  svg.dataset.sourceLayoutI39=sourceModeI39?'yes':'no';svg.style.setProperty('--scoreLyricFontI39',layoutI39?String(layoutI39.font):'11');svg.style.setProperty('--scoreLyricFontCssI39',(layoutI39?layoutI39.font:11)+'px');
  $('paper').classList.toggle('sourceLayoutI39',sourceModeI39);$('paper').style.setProperty('--scoreTitleFontI39',Math.round(cfgI39.sourceLayout?.titlePt||21)+'pt');
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.color='var(--ink)';let measureCache=[],from=rows[page.first]?.first??0,to=rows[page.last-1]?.last??p.bars,t0=barStart(from),t1=barStart(to),visible=indices.map(i=>p.tracks[i].events.filter(e=>e.t<t1&&e.t+e.d>t0));for(let bi=from;bi<to;bi++){if(layoutI39){measureCache[bi]=layoutI39.barInfo.get(bi);continue}let start=barStart(bi),end=barStart(bi+1),lists=visible.map(events=>measureEvents(events,start,end));let prev=keyAtBar(Math.max(0,bi-1)).fifths,next=keyAtBar(bi).fifths,atStart=rows.some(r=>r.first===bi),keyExtra=local74()?atStart?0:width74(bi):!atStart&&prev!==next?keyChangeGlyphs(prev,next,"treble").length*12+12:0,meterExtra=!atStart&&meterAtBar(bi)!==meterAtBar(bi-1)?34:0,repeatExtra=repeatMarks[bi].forward?13:0,extra=keyExtra+meterExtra+repeatExtra;let raw=measureSpacing(lists,start,end,measureW-extra);measureCache[bi]={lists,extra,keyExtra,meterExtra,repeatExtra,spacing:{x:t=>raw.x(t)+extra,tick:x=>raw.tick(x-extra)}}}for(let sys=page.first;sys<page.last;sys++){const row=rows[sys];let systemTop=top+(sys-page.first)*sysH;for(let si=0;si<n;si++){let ti=indices[si],t=p.tracks[ti],sy=systemTop+si*staffGap;let rowGeo=layoutI39?.geo.get(sys),staffLeft=rowGeo?.indent??96,lastX=rowGeo?.right??(left+(row.last-row.first)*measureW);let name=el('text',{x:rowGeo?staffLeft-7:89,y:sy+17,'font-size':10,'text-anchor':'end',fill:ti===current?'#507e26':'#555'},t.name.length>15?t.name.slice(0,14)+'…':t.name);if(!rowGeo||n>1)svg.append(name);for(let j=0;j<5;j++)svg.append(el('line',{x1:staffLeft,x2:lastX,y1:sy+j*10,y2:sy+j*10,stroke:'#343434','stroke-width':.85}));drawScoreClef(svg,t.clef,rowGeo?staffLeft+1:97,sy);drawKeyChange(svg,sy,t.clef,at74(t,row.first).fifths,at74(t,row.first).fifths,rowGeo?staffLeft+36:132);if(!p.scoreSparseMeter829||!row.first||meterAtBar(row.first)!==meterAtBar(row.first-1))drawMeter(svg,(rowGeo?staffLeft+45:140)+kw,sy,meterAtBar(row.first));for(let j=0;row.first+j<row.last;j++){let bi=row.first+j,start=barStart(bi),end=barStart(bi+1),x0=layoutI39?measureCache[bi].x0:left+j*measureW,barW=layoutI39?measureCache[bi].width:measureW;let {lists,spacing,keyExtra,meterExtra,repeatExtra}=measureCache[bi],list=lists[si],evs=scoreVoiceEvents(list,start,end),xpos=tick=>x0+spacing.x(tick);if(keyExtra&&at74(t,bi-1).fifths!==at74(t,bi).fifths)drawKeyChange(svg,sy,t.clef,at74(t,bi-1).fifths,at74(t,bi).fifths,x0+repeatExtra+11);if(meterExtra)drawMeter(svg,x0+repeatExtra+keyExtra+17,sy,meterAtBar(bi));let hit=el('g',{class:'hit'});hit.append(el('rect',{class:'hitbg',x:x0,y:sy-28,width:barW,height:98,fill:'transparent'}));hit.addEventListener('click',e=>{let pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;let q=pt.matrixTransform(svg.getScreenCTM().inverse());let dt=clamp(Math.round((spacing.tick(q.x-x0)-start)/rhythmSnap())*rhythmSnap(),0,Math.max(0,end-start-rhythmSnap()));let vn=inputVoice(),covering=list.find(v=>(!vn||voiceNumber(v)===vn)&&v.t<=start+dt&&v.t+v.d>start+dt);pick(ti,covering?(covering.origin?.t??covering.t):start+dt,null,vn);if(!selectMode)add(pitchAt(q.y,sy,t.clef,start+dt))});svg.append(hit);if(si===0){if(!rowGeo||j===0)svg.append(el('text',{x:x0+3,y:sy-12,'font-size':10,fill:'#777'},String(bi+1)));let tempo=cleanTempoMap(p).find(t=>t.bar===bi);if(tempo)svg.append(el('text',{class:'score-tempo',x:x0+24,y:sy-17,'font-size':12,'font-weight':'bold',fill:'currentColor'},'♩ = '+tempo.bpm))}let acc=new Map(),beams=beamLayout(list,xpos,sy,t.clef);for(let e of evs){let x=scoreEventX(e,list,xpos),isSel=ti===current&&(e.origin??e)===eventAt(tr(),selected)&&!e.implicit,isPlay=playTick>=e.t&&playTick<e.t+e.d&&!e.implicit;let g=el('g',{class:e.implicit?'implicit':'event'+(isPlay?' scorePlaying095':'')+(isSel?' scoreSelected095':''),color:isSel?'#507e12':'#191a1b','data-tick':e.t,'data-end095':e.t+e.d,'data-track':ti,'data-voice':voiceNumber(e)||0});if(isSel)g.append(el('rect',{x:x-14,y:sy-22,width:29,height:84,rx:5,'pointer-events':'none',fill:'#b9e77b','fill-opacity':isPlay?.5:.27}));if(rowGeo&&!list.some(v=>v.p.length)&&list.some(v=>v.t===start)&&list.reduce((max,v)=>Math.max(max,v.t+v.d),start)>=end){if(e===evs[0])pathGlyph(g,'wholeRest',x0+barW/2-7,sy+29,.036)}else if(!e.implicit||list.length){drawGrace(g,e,x,sy,t.clef,acc);noteShape(g,x,0,e.d,e.p,sy,t.clef,acc,e,beams.map.get(e),sourceInkFor73(e));drawTies(g,e,x,x0,barW,sy,t.clef,xpos,end,bi,cols,t,row,measureCache,si);drawExpression(g,e,x,sy,t.clef);scoreEventLyrics097(g,e,x,sy);drawOrnament(g,e,x,sy,t.clef)}else if(e===evs[0]){pathGlyph(g,'wholeRest',x0+barW/2-7,sy+29,.036)}if(!e.implicit){scoreNoteHit(g,e,x,sy,t.clef,ti)}else g.setAttribute('pointer-events','none');svg.append(g)}scoreFreeLyrics097(svg,t,start,end,xpos,sy);drawScoreDirections(svg,t,start,end,xpos,sy,x0+barW);if(si===0&&tempoMarks.has(bi)){const m=tempoMarks.get(bi);svg.append(el("text",{class:"score-tempo-mark",x:x0+7,y:sy-65,"font-size":13,"pointer-events":"none"},tempoUnits830[m.unit][1]+"·".repeat(m.dots)+" = "+m.rate));}if(si===0)for(const m of cleanTempoEventsI38(p).filter(x=>x.bar===bi))svg.append(el('text',{class:'score-tempo-mark score-tempo-offset-i38',x:xpos(start+m.offset),y:sy-65,'font-size':rowGeo?19:13,'pointer-events':'none'},(m.unit?tempoUnits830[m.unit][1]:'♩')+' = '+(m.rate??m.bpm)));drawBeams(svg,beams);drawTuplets(svg,evs,xpos,sy,t.clef);if(bi===row.last-1){drawRanges(svg,t,sys,cols,left,measureW,sy,b,measureCache);if(rowGeo)drawLyricExtendersI39(svg,sy,staffLeft,lastX);}if(ti===current&&cursor>=start&&cursor<end&&!playing){let x=xpos(cursor);svg.append(el('line',{class:'cursor',x1:x,x2:x,y1:sy-16,y2:sy+57,stroke:'#75a93d','stroke-width':1.5,'stroke-dasharray':'4 3','pointer-events':'none'}))}svg.append(el('line',{x1:x0+barW,x2:x0+barW,y1:sy,y2:sy+40,stroke:'#333','stroke-width':1.1,'pointer-events':'none'}));drawScoreRepeats(svg,repeatMarks[bi],bi,x0,barW,sy,si===0)}}} $('trackLabel').textContent=tr().name;$('position').textContent=`Такт ${barAtTick(cursor)+1} · ${Math.floor((cursor-barStart(barAtTick(cursor)))/PPQ)+1}`;$('delete').disabled=!eventAt(tr(),selected);$('undo').disabled=!past.length;$('redo').disabled=!future.length;scoreRendered095(svg,page,cols)}
-function sync(all=true){if(!p.exact49&&$('dawView').classList.contains('exact53'))clear53();controls49();$('rename').textContent=p.title;$('author').textContent=p.author;$('tempo').value=p.tempo;$('meter').value=p.meter;$('keySignature').textContent=local74()?keyName(keyAtTick(cursor).fifths,keyAtTick(cursor).mode):keyName(keyFifths(),keyMode());$('keyMap').title='Текущая тональность: '+keyName(keyAtTick(cursor).fifths,keyAtTick(cursor).mode);$('recentTitle').textContent=p.title;for(const [id,val] of [['dot',dotted],['chord',chord],['selectMode',selectMode],['live',live]])$(id).classList.toggle('active',val);for(const btn of $('durations').children)btn.classList.toggle('active',+btn.dataset.d===duration);render();if(all&&view==='mixer')mixer();if(view==='daw')renderDAW();$('zoomLabel').textContent=zoom+'%';$('paper').style.width=zoom+'%';$('paper').style.maxWidth=zoom>100?'none':'1220px'}
+function sync(all=true){if(!p.exact49&&$('dawView').classList.contains('exact53'))clear53();controls49();$('rename').textContent=p.title;$('author').textContent=p.author;$('tempo').value=p.tempo;$('meter').value=p.meter;$('keySignature').textContent=local74()?keyName(keyAtTick(cursor).fifths,keyAtTick(cursor).mode):keyName(keyFifths(),keyMode());$('keyMap').title='Текущая тональность: '+keyName(keyAtTick(cursor).fifths,keyAtTick(cursor).mode);$('recentTitle').textContent=p.title;for(const [id,val] of [['dot',dotted],['chord',chord],['selectMode',selectMode],['live',live]])$(id).classList.toggle('active',val);for(const btn of $('durations').children)btn.classList.toggle('active',+btn.dataset.d===duration);render();voicePicker83();if(all&&view==='mixer')mixer();if(view==='daw')renderDAW();$('zoomLabel').textContent=zoom+'%';$('paper').style.width=zoom+'%';$('paper').style.maxWidth=zoom>100?'none':'1220px'}
 function createMasterBus(c, volume, destination){
  const gain=c.createGain(),limiter=c.createDynamicsCompressor();
  gain.gain.value=volume;
@@ -3760,7 +3760,16 @@ tracks.forEach((t,i)=>{
    const group=starts.get(e.t)??[];
    group.push(e);starts.set(e.t,group)
   }
-  const split=[...starts.values()].some(g=>g.length===2&&plainUnison82(g[0],g[1]));
+  const split=[...starts.values()].some(g=>{
+   if(g.length!==2||!plainUnison82(g[0],g[1],t.events))return false;
+   // Preserve I82 barline routing. Inside a bar opt in only when two
+   // independent attacks on the same pitch need different note-offs.
+   if(g[0].t===barStart(barAtTick(g[0].t)))return true;
+   return g[0].d!==g[1].d&&g.every(e=>{
+    const tie=tieFlags45(t,e,e.p[0]);
+    return !tie.start&&!tie.stop
+   })
+  });
   const notes=scorePerformanceEvents(t,p,repeat,true);
   if(split)notes.sort((a,b)=>a.t-b.t);
   for(const n of notes){
@@ -5410,11 +5419,32 @@ function beamRuns(group){
  }
  return runs;
 }
-// A written unison is two distinct events, never an inferred chord.
-function plainUnison82(a,b){
- if(a.t!==b.t||a.t!==barStart(barAtTick(a.t))||a.p.length!==1||b.p.length!==1||
+// Check the earlier written accidentals before offsetting the upper head.
+function clearOnset83(upper,lower,list){
+ const start=barStart(barAtTick(upper.t));
+ if(upper.t===start)return true;
+ if(!list||upper.t<start||upper.t+Math.max(upper.d,lower.d)>barEndAt(upper.t))return false;
+ const owner=p.tracks.find(t=>t.scoreTiesI42?.length&&t.events.includes(upper));
+ if(owner&&[upper,lower].some(e=>{
+  const tie=tieFlags45(owner,e,e.p[0]);
+  return tie.start||tie.stop
+ }))return false;
+ const high=pitchDiatonic(pitchSpelling(upper.p[0],upper));
+ for(const n of list){
+  if(n===upper||n===lower||n.t>upper.t||n.t+n.d<=start)continue;
+  if(n.t+n.d>upper.t||n.tuplet||graceOf(n))return false;
+  // A cancellation at the right-hand head would occupy the left head.
+  if(n.p.some(m=>{
+   const s=pitchSpelling(m,n);
+   return pitchDiatonic(s)===high&&s.alter!==keyAlter(s.step,eventKey74(upper))
+  }))return false;
+ }
+ return true
+}
+function plainUnison82(a,b,list){
+ if(a.t!==b.t||a.p.length!==1||b.p.length!==1||
     a.p[0]!==b.p[0]||voiceNumber(a)===voiceNumber(b))return false;
- return [a,b].every(n=>{
+ return clearOnset83(a,b,list)&&[a,b].every(n=>{
   const v=voiceNumber(n),dir=stemDirection(n),s=pitchSpelling(n.p[0],n);
   return (v===1||v===2)&&(!dir||dir===(v===1?'up':'down'))&&
     [480,960].includes(n.d)&&!n.tuplet&&!graceOf(n)&&!n.tieIn&&!n.tieOut&&
@@ -5435,15 +5465,15 @@ function scoreEventX(e,list,xpos){
   if(upper&&lower&&stemDirection(upper)!=='down'&&stemDirection(lower)!=='up'&&!sourceInkFor73(upper)){
    const high=pitchSpelling(upper.p[0],upper),low=pitchSpelling(lower.p[0],lower);
    const key=eventKey74(e);
-   // At the barline the upper head needs no cancellation. A single plain
+   // The upper head must not need a cancellation. A single plain
    // accidental on the left head stays outside both stems and hit regions.
-   const plainStart=e.t===barStart(barAtTick(e.t))&&Math.abs(low.alter)<=1&&
+   const clearStart=clearOnset83(upper,lower,list)&&Math.abs(low.alter)<=1&&
      !sourceInkFor73(lower);
    const original=!stemDirection(upper)&&!stemDirection(lower)&&!sourceInkFor73(lower)&&low.alter===keyAlter(low.step,key);
    const second=pitchDiatonic(high)-pitchDiatonic(low)===1&&
-     high.alter===keyAlter(high.step,key)&&(original||plainStart);
-   if((second||(!sourceInkFor73(lower)&&plainUnison82(upper,lower)))&&
-      !list.some(n=>n.t>e.t&&xpos(n.t)-x<32))
+     high.alter===keyAlter(high.step,key)&&(original||clearStart);
+   if((second||(!sourceInkFor73(lower)&&plainUnison82(upper,lower,list)))&&
+      !list.some(n=>(n.t>e.t&&xpos(n.t)-x<32)||(n.t<e.t&&!original&&x-xpos(n.t)<32)))
     return x+(e===upper?15:0)
   }
  }
@@ -5508,6 +5538,47 @@ function scoreNoteHit(g,e,x,sy,clef,ti){
  }
 }
 
+
+// Selection only: unlike the input voice menu, these buttons never transfer notes.
+function voicePicker83(){
+ const pair=()=>{
+  if(view!=='score'||p.exact49||selected===null||playing||live||
+     (scoreKeys095.active?cursor!==selected:!selectMode)||window.voiceTransferPhraseI42?.())return;
+  const a=tr().events.filter(n=>n.t===selected);
+  if(a.length!==2||!a.every(n=>n.p.length===1))return;
+  const rows=[1,2].map(v=>a.find(n=>voiceNumber(n)===v));
+  if(rows.every(Boolean)&&rows.includes(eventAt(tr(),selected)))return rows
+ };
+ let group=$('voicePicker83');
+ const rows=pair();
+ if(!rows){group?.remove();return}
+ if(!group){
+  group=node('span');group.id='voicePicker83';
+  group.style.cssText='display:flex;gap:3px;flex:none';
+  for(const v of [1,2]){
+   const b=btn('Г'+v,()=>{
+    const n=pair()?.[v-1];if(!n)return;
+    if(scoreKeys095.active){
+     $('voiceInput').value=String(v);
+     $('voiceInput').dispatchEvent(new Event('change',{bubbles:true}))
+    }
+    pick(current,n.t,n.p[0],v);preview(n.p[0])
+   });
+
+   b.style.cssText='min-width:42px;touch-action:manipulation';
+   group.append(b)
+  }
+  $('trackNext').after(group)
+ }
+ Array.from(group.children).forEach((b,i)=>{
+  b.title=(scoreKeys095.active?'Ввод в голос ':'Выбрать голос ')+(i+1)+' без переноса нот';
+  b.setAttribute('aria-label',b.title);
+  const on=(scoreKeys095.active?inputVoice():scoreVoiceSelected)===i+1;
+  b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))
+ })
+}
+
+$('voiceInput').addEventListener('change',voicePicker83);
 
 /* 0.3.5 — single grace-note ornaments, with a relative pitch and zero notated duration. */
 'use strict';
@@ -10080,10 +10151,10 @@ function rhythmPlan77(t,e,d,pitches=e.p,head79=false){
     const id=e.noteIdsI3?.[e.p[0]],other=n.noteIdsI3?.[n.p[0]];
     const simple=pitches===e.p&&!head79&&t===tr()&&scoreVoiceSelected===v&&scorePitch===e.p[0]&&
      !scoreKeys095.active&&!playing&&!live&&!window.voiceTransferPhraseI42?.()&&
-     [480,960].includes(d)&&plainUnison82(e,n)&&id&&other&&id!==other&&
+     [480,960].includes(d)&&plainUnison82(e,n,t.events)&&id&&other&&id!==other&&
      start+n.d<=limit&&!t.events.some(x=>x!==e&&x!==n&&x.t<Math.max(until,start+n.d)&&x.t+x.d>start&&
        (x.t===start||![1,2].includes(voiceNumber(x))||x.tuplet||graceOf(x)));
-    if(!simple)throw Error('Совпадение высот. Выберите головку простого унисона в начале такта (четверть или половинная).');
+    if(!simple)throw Error('Совпадение высот. Выберите головку простого унисона (четверть или половинная).');
     const tie=tieFlags45(t,n,n.p[0]);
     if(tie.start||tie.stop)throw Error('Сначала снимите связующую лигу второго голоса.');
    }
