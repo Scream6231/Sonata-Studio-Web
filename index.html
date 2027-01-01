@@ -5324,7 +5324,17 @@ function slurSideI40(range,track){
  return stemmed.every(e=>stemUpFor(e,e.p.map(m=>spelledStaffY(m,0,track.clef,e)),0))?'below':'above';
 }
 
-function drawRanges(svg,t,sys,cols,left,w,sy,b,measureCache){const row=scoreRows827(p,cols)[sys];let first=barStart(row.first),last=barStart(row.last);function pos(tick){let bi=barAtTick(tick)-row.first;return (measureCache?.[barAtTick(tick)]?.x0??(left+bi*w))+(measureCache?.[barAtTick(tick)]?.spacing.x(tick)??(20+(tick-barStart(barAtTick(tick)))/barLen(meterAtBar(barAtTick(tick)))*(w-35)))}for(let r of cleanRanges(t)){if(r.end<first||r.start>=last)continue;let start=Math.max(first,r.start),end=Math.min(last,r.end);if(end<start||end===start&&r.end!==first)continue;let x1=r.start<first?(measureCache?.[row.first]?.x0??left)+2:pos(start),x2=r.end>=last?(measureCache?.[row.last-1]?.x0!=null?measureCache[row.last-1].x0+measureCache[row.last-1].width-3:left+(row.last-row.first)*w-3):pos(end);if(x2<=x1)continue;let g=el('g',{class:r.kind==='slur'?'score-slur':'score-hairpin',color:'#191a1b','pointer-events':'none'});if(r.kind==='slur'){if(!activeSlur(t,r))continue;let relevant=t.events.filter(e=>e.p.length&&(!r.voice||voiceNumber(e)===r.voice)&&e.t>=start&&e.t<=end);const below=slurSideI40(r,t)==='below';g.dataset.placement=below?'below':'above';let ys=relevant.flatMap(e=>e.p.map(m=>spelledStaffY(m,sy,t.clef,e)));let y=below?Math.max(sy+42,...ys.map(y=>y+14)):Math.min(sy-8,...ys.map(y=>y-12));const stemSide=relevant.filter(e=>(rhythmicInfo(e.d)?.base??480)<1920).flatMap(e=>{let ny=e.p.map(m=>spelledStaffY(m,sy,t.clef,e)),up=stemUpFor(e,ny,sy);return below&&!up?[Math.max(...ny)+36]:!below&&up?[Math.min(...ny)-36]:[]});if(stemSide.length)y=below?Math.max(y,...stemSide):Math.min(y,...stemSide);let h=(below?-1:1)*Math.min(23,Math.max(9,(x2-x1)*.07));g.dataset.voice=r.voice;g.append(el('path',{d:`M${x1} ${y} Q${(x1+x2)/2} ${y-h*2} ${x2} ${y}`,fill:'none',stroke:'currentColor','stroke-width':1.5}));}else{let y=sy+96,f=tick=>(tick-r.start)/(r.end-r.start),ap=tick=>1+6*(r.kind==='crescendo'?f(tick):1-f(tick));let a=ap(start),z=ap(end);g.append(el('path',{d:`M${x1} ${y-a} L${x2} ${y-z} M${x1} ${y+a} L${x2} ${y+z}`,fill:'none',stroke:'currentColor','stroke-width':1.3}));}svg.append(g)}}
+function drawRanges(svg,t,sys,cols,left,w,sy,b,measureCache){const row=scoreRows827(p,cols)[sys];let first=barStart(row.first),last=barStart(row.last);function pos(tick){let bi=barAtTick(tick)-row.first;return (measureCache?.[barAtTick(tick)]?.x0??(left+bi*w))+(measureCache?.[barAtTick(tick)]?.spacing.x(tick)??(20+(tick-barStart(barAtTick(tick)))/barLen(meterAtBar(barAtTick(tick)))*(w-35)))}for(let r of cleanRanges(t)){if(r.end<first||r.start>=last)continue;let start=Math.max(first,r.start),end=Math.min(last,r.end);if(end<start||end===start&&r.end!==first)continue;let x1=r.start<first?(measureCache?.[row.first]?.x0??left)+2:pos(start),x2=r.end>=last?(measureCache?.[row.last-1]?.x0!=null?measureCache[row.last-1].x0+measureCache[row.last-1].width-3:left+(row.last-row.first)*w-3):pos(end);if(x2<=x1)continue;let g=el('g',{class:r.kind==='slur'?'score-slur':'score-hairpin',color:'#191a1b','pointer-events':'none'});if(r.kind==='slur'){if(!activeSlur(t,r))continue;let relevant=t.events.filter(e=>e.p.length&&(!r.voice||voiceNumber(e)===r.voice)&&e.t>=start&&e.t<=end);const below=slurSideI40(r,t)==='below';g.dataset.placement=below?'below':'above';let ys=relevant.flatMap(e=>e.p.map(m=>spelledStaffY(m,sy,t.clef,e)));let y=below?Math.max(sy+42,...ys.map(y=>y+14)):Math.min(sy-8,...ys.map(y=>y-12));const stemSide=relevant.filter(e=>(rhythmicInfo(e.d)?.base??480)<1920).flatMap(e=>{let ny=e.p.map(m=>spelledStaffY(m,sy,t.clef,e)),up=stemUpFor(e,ny,sy);return below&&!up?[Math.max(...ny)+36]:!below&&up?[Math.min(...ny)-36]:[]});if(stemSide.length)y=below?Math.max(y,...stemSide):Math.min(y,...stemSide);let h=(below?-1:1)*Math.min(23,Math.max(9,(x2-x1)*.07));// Ordinary two-voice text uses several lanes below this staff.
+ if(below&&r.voice===2&&svg.dataset.sourceLayoutI39!=='yes'){
+  const ti=p.tracks.indexOf(t);
+  for(const word of svg.querySelectorAll('g.event[data-track="'+ti+'"] .score-lyric097')){
+   const tick=+word.closest('g.event').dataset.tick;
+   if(tick<start||tick>end||tick>=last)continue;
+   y=Math.max(y,+word.getAttribute('y')+8);
+   h=Math.max(h,-12)
+  }
+ }
+ g.dataset.voice=r.voice;g.append(el('path',{d:`M${x1} ${y} Q${(x1+x2)/2} ${y-h*2} ${x2} ${y}`,fill:'none',stroke:'currentColor','stroke-width':1.5}));}else{let y=sy+96,f=tick=>(tick-r.start)/(r.end-r.start),ap=tick=>1+6*(r.kind==='crescendo'?f(tick):1-f(tick));let a=ap(start),z=ap(end);g.append(el('path',{d:`M${x1} ${y-a} L${x2} ${y-z} M${x1} ${y+a} L${x2} ${y+z}`,fill:'none',stroke:'currentColor','stroke-width':1.3}));}svg.append(g)}}
 function rangeDirections(t,start,end){let out=[];for(let r of cleanRanges(t)){if(r.kind==='slur')continue;for(let [tick,type] of [[r.start,r.kind],[r.end,'stop']])if(tick>=start&&(tick<end||tick===end&&end===projectEnd()&&type==='stop'))out.push({tick,type})}return out.sort((a,b)=>a.tick-b.tick||(a.type==='stop'?-1:1)).map(x=>`<direction placement="below"><direction-type><wedge type="${x.type}" number="1"/></direction-type><offset>${x.tick-start}</offset></direction>`).join('')}
 function phraseXML(t,e,k,vn){
  if(k||!e.p.length||e.tieIn)return '';
@@ -10492,7 +10502,8 @@ function maxLyricGap097(q){
   for(const e of t.events)if(e.lyrics?.length)for(const x of e.lyrics)max=Math.max(max,scoreLyricLane097(x,voiceNumber(e)));
   for(const x of t.freeLyrics097||[])max=Math.max(max,scoreLyricLane097(x,x.voice));
  }
- return max<0?0:Math.min(208,136+Math.max(0,max-2)*12);
+ const under=max>=0&&q.tracks.some(t=>t.ranges?.some(r=>r.kind==='slur'&&r.voice===2)&&t.events.some(e=>e.lyrics?.length));
+ return max<0?0:Math.min(208,136+Math.max(0,max-2)*12+(under?24:0));
 }
 function lyricsDialog097(initialVerse=1){
  const q=p,t=tr(),old=eventAt(t,selected);
@@ -10501,30 +10512,36 @@ function lyricsDialog097(initialVerse=1){
  verse=select([1,2,3,4].map(v=>[String(v),String(v)]),String([1,2,3,4].includes(initialVerse)?initialVerse:1)),status=node('p','');
  field.id='lyricText097';field.maxLength=80;field.autocomplete='off';
  verse.id='lyricVerse097';
- let e=old, hyphen=false;
+ // Drafts belong only to the current note. Esc discards the entire draft.
+ const drafts=new Map();
+ let e=old,activeVerse=+verse.value;
  const notes=t.events.filter(n=>n.p.length&&!n.tieIn&&voiceNumber(n)===voiceNumber(old)).sort((a,b)=>a.t-b.t);
  // One lyric destination per voice/time. Retain the explicitly selected chord member.
  const byTick=new Map();for(const n of notes)if(!byTick.has(n.t))byTick.set(n.t,n);byTick.set(old.t,old);
  const peers=[...byTick.values()].sort((a,b)=>a.t-b.t);
  function refresh(){
   const existing=cleanLyrics097(e).find(x=>x.verse===+verse.value);
-  field.value=existing?.text||'';hyphen=!!existing?.hyphen;
+  field.value=drafts.get(activeVerse)??existing?.text??'';
   status.textContent='Голос '+(voiceNumber(e)||'авто')+' · Такт '+(barAtTick(e.t)+1)+' · '+midiName(e.p[0]);field.focus();field.select();
  }
  function commit(go=0,insertHyphen=false){
   if(p!==q||!t.events.includes(e)){ $('modal').close();return toast('Партитура изменилась. Выберите ноту заново.'); }
-  const words=field.value.trim(),ref=e;
-  const previous=cleanLyrics097(ref),existing=previous.find(x=>x.verse===+verse.value);
-  const items=previous.filter(x=>x.verse!==+verse.value);
-  if(words){
-   const item={...existing,verse:+verse.value,text:words,hyphen:insertHyphen||hyphen};
-   if(insertHyphen&&!hyphen&&existing?.syllabic)item.syllabic=existing.syllabic==='end'?'middle':'begin';
+  const ref=e,previous=cleanLyrics097(ref);
+  drafts.set(activeVerse,field.value);
+  const items=previous.filter(x=>!drafts.has(x.verse));
+  for(const [number,draft] of drafts){
+   const text=draft.trim();if(!text)continue;
+   const existing=previous.find(x=>x.verse===number);
+   const split=insertHyphen&&number===activeVerse;
+   const item={...existing,verse:number,text,hyphen:split||!!existing?.hyphen};
+   if(split&&!existing?.hyphen&&existing?.syllabic)item.syllabic=existing.syllabic==='end'?'middle':'begin';
    items.push(item);
   }
   const next=peers[peers.indexOf(ref)+go];
   if(JSON.stringify(previous)!==JSON.stringify(cleanLyrics097({...ref,lyrics:items}))){
    if(edit(()=>{ref.lyrics=cleanLyrics097({...ref,lyrics:items});if(!ref.lyrics.length)delete ref.lyrics})===false){$('modal').close();return;}
   }
+  drafts.clear();
   if(!go){$('modal').close();return}
   if(!next){toast('Это крайняя нота этого голоса');refresh();return}
   e=next;pick(current,e.t,e.p[0],voiceNumber(e));refresh();
@@ -10535,7 +10552,7 @@ function lyricsDialog097(initialVerse=1){
   field.setRangeText(value,start,end,'end');
   field.dispatchEvent(new Event('input',{bubbles:true}));
  }
- verse.onchange=refresh;
+ verse.onchange=()=>{drafts.set(activeVerse,field.value);activeVerse=+verse.value;refresh()};
  field.onkeydown=ev=>{
   if(ev.isComposing)return;
   const ctrl=ev.ctrlKey||ev.metaKey;
@@ -10548,8 +10565,10 @@ function lyricsDialog097(initialVerse=1){
    commit((ev.key==='Tab'||ev.code==='Space')&&ev.shiftKey?-1:1,ev.key==='-');
   }
  };
- body.append(status,label('Строка текста',verse),label('Слог под нотой',field),
-  node('p','Пробел / Enter: следующая нота. Shift+Пробел / Shift+Tab: предыдущая. Дефис: разделить слоги. Ctrl+Пробел и Ctrl+дефис: неразрывные пробел и дефис внутри слога. Esc: закрыть без сохранения текущего ввода.','panel-note'),
+ const nav=node('div',null,'cluster');
+ nav.append(btn('← Назад',()=>commit(-1)),btn('Дефис →',()=>commit(1,true)),btn('Дальше →',()=>commit(1)));
+ body.append(status,label('Строка текста',verse),label('Слог под нотой',field),nav,
+  node('p','Сохранение и переход записывают все изменённые строки этой ноты. Пробел / Enter: следующая нота. Shift+Пробел / Shift+Tab: предыдущая. Дефис: разделить слоги. Ctrl+Пробел и Ctrl+дефис: неразрывные пробел и дефис внутри слога. Esc: закрыть без сохранения текущего ввода.','panel-note'),
   btn('Сохранить',()=>commit(),'primary'),btn('Убрать слог',()=>{field.value='';commit()}));
  modal('Текст под нотами',body);refresh();
 }
