@@ -10455,14 +10455,24 @@ function restGroup92(t,e,split=false){
  const bar=t.events.filter(n=>n.t<end&&n.t+n.d>a);
  if(bar.some(n=>![1,2].includes(voiceNumber(n))))return;
  const lane=bar.filter(n=>voiceNumber(n)===v).sort((x,y)=>x.t-y.t);
- const group=split?[e]:tupletGroups(lane).find(g=>g.complete&&g.events.includes(e))?.events;
- if(!group||group.some((n,i)=>n.t!==group[0].t+i*160||n.d!==(split?480:160)||n.p.length>1||
-    n.tieIn||n.tieOut||n.tuplet||cleanBeams827(n).length||graceOf(n)||stemDirection(n)||
-    n.p.some(m=>tieFlags45(t,n,m).start||tieFlags45(t,n,m).stop)))return;
+ // Validate each group before accepting neighbours. A contiguous run of
+ // six slots is two independent beats, never one six-slot input sequence.
+ const groups=tupletGroups(lane);
+ const beat=meter==='6/8'?720:480;
+ if(lane.some((n,i)=>n.t<a||n.t+n.d>end||(i&&lane[i-1].t+lane[i-1].d>n.t)||
+    !rhythmicInfo(n.d)||n.tuplet||graceOf(n)))return;
+ for(const g of groups){
+  const first=g.events[0].t;
+  if(!g.complete||g.actual!==3||(first-a)%beat||
+     g.events.some((n,i)=>n.t!==first+i*160||n.d!==160||n.p.length>1||
+       n.tieIn||n.tieOut||cleanBeams827(n).length||stemDirection(n)||
+       n.p.some(m=>tieFlags45(t,n,m).start||tieFlags45(t,n,m).stop)))return
+ }
+ const group=split?[e]:groups.find(g=>g.events.includes(e))?.events;
+ if(!group||(split&&(e.d!==480||e.p.length)))return;
  const start=group[0].t,b=start+480;
- if((start-a)%(meter==='6/8'?720:480)||b>end||
+ if((start-a)%beat||b>end||
     Object.keys(e).some(k=>!['t','d','p','v','voice'].includes(k))||
-    lane.some(n=>!group.includes(n)&&((n.t<b&&n.t+n.d>start)||rhythmicInfo(n.d)?.actual))||
     t.ranges?.some(r=>(!r.voice||r.voice===v)&&r.start<b&&r.end>=start)||
     t.freeLyrics097?.some(x=>x.t>=start&&x.t<b)||
     (p.clipGroups||[]).some(g=>g.track===t.id&&(p.patternLinks?.[g.id]||linkInfo(p,g))&&start<barStart(g.start+g.length)&&barStart(g.start)<b)||
@@ -10470,7 +10480,7 @@ function restGroup92(t,e,split=false){
  return group
 }
 function splitRest92(t,e){
- if(!restGroup92(t,e,true))return toast('Нужна простая четвертная пауза голоса 1 или 2 на доле без лиг, групп и связанных клипов.');
+ if(!restGroup92(t,e,true))return toast('Выберите четвертную паузу голоса 1 или 2 на доле. Проверьте границы триолей, лиги и связи с клипами.');
  const next=t.events.filter(n=>n!==e).concat([0,160,320].map(dt=>({...e,t:e.t+dt,d:160})));
  next.sort((a,b)=>a.t-b.t);
  if(!compatible(next))return toast('Невозможно сохранить ритм голосов.');
