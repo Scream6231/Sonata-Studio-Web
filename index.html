@@ -3615,7 +3615,16 @@ function remove(){const e=eventAt(tr(),selected);if(!e)return;edit(()=>{tr().eve
 function changeDuration(d){const e=eventAt(tr(),selected);if(view==='score'&&!p.exact49&&selectMode&&e){if($('rhythmMode').value==='normal')return resize77(e,d);if(e.p.length>1)return toast('Для изменения аккорда выберите обычный ритм.')}duration=d;if(selectMode&&e){const nd=effectiveDuration(d),b=barLen(p.meter);if((!e.p.length&&e.t+nd>barEndAt(e.t))||e.t+nd>barStart(512)||tr().events.some(x=>x!==e&&x.t<e.t+nd&&x.t+x.d>e.t&&(!voiceNumber(e)||voiceNumber(x)===voiceNumber(e)||x.p.some(m=>e.p.includes(m))))){toast('Длительность не помещается');sync(false);return}edit(()=>{e.d=nd;cursor=e.t+nd;p.bars=Math.max(p.bars,barsForTicks(cursor))})}else sync(false)}
 function el(tag,props={},txt){let e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(props))e.setAttribute(k,v);if(txt!==undefined)e.textContent=txt;return e};function pathGlyph(g,key,x,y,scale=.043){if(GLYPHS[key])g.append(el('path',{d:GLYPHS[key],transform:`translate(${x} ${y}) scale(${scale} ${-scale})`,fill:'currentColor'}))}
 const STEPS=[0,0,1,1,2,3,3,4,4,5,5,6], SHARPS=[1,3,6,8,10];const dia=m=>Math.floor(m/12)*7+STEPS[m%12], staffY=(m,y,clef)=>y+40-(dia(m)-dia(scoreClef(clef).bottom))*5;function pitchAt(y,sy,clef,tick=cursor){let di=dia(scoreClef(clef).bottom)+Math.round((sy+40-y)/5);let base=Math.floor(di/7),step=((di%7)+7)%7;return clamp(base*12+[0,2,4,5,7,9,11][step]+keyAlter('CDEFGAB'[step],keyAtTick(tick).fifths),21,108)}
-function noteShape(g,x,y,d,pitches,sy,clef,acc,e=null,beam=null,ink=null){let info=rhythmicInfo(d),base=info?.base||480, dot=!!info?.dot;if(!pitches.length){sy+=voiceNumber(e)>0?(voiceNumber(e)%2?-9:9):0;if(base===60){g.append(el('text',{x:x-6,y:sy+39,'font-size':34,fill:'currentColor'},'𝄿'));return}pathGlyph(g,base>=1920?'wholeRest':base>=960?'halfRest':base>=480?'quarterRest':base>=240?'eighthRest':'sixteenthRest',x-6,sy+(base>=960?29:39),.036);if(dot)g.append(el('circle',{cx:x+12,cy:sy+20,r:1.9,fill:'currentColor'}));return}let ys=pitches.map(m=>spelledStaffY(m,sy,clef,e)), up=beam?beam.up:stemUpFor(e,ys,sy);let min=Math.min(...ys),max=Math.max(...ys);for(let i=0;i<ys.length;i++){let ny=ys[i],m=pitches[i],dx=i>0&&Math.abs(ny-ys[i-1])===5?(up?-9:9):0;for(let l=sy+50;l<=ny;l+=10)g.append(el('line',{x1:x+dx-10,x2:x+dx+10,y1:l,y2:l,class:'score-ledger','pointer-events':'none',stroke:'currentColor','stroke-width':1}));for(let l=sy-10;l>=ny;l-=10)g.append(el('line',{x1:x+dx-10,x2:x+dx+10,y1:l,y2:l,class:'score-ledger','pointer-events':'none',stroke:'currentColor','stroke-width':1}));let sp=pitchSpelling(m,e),key=pitchDiatonic(sp),alter=sp.alter;if(ink){drawSourceInk73(g,x+dx,ny,ink);acc.set(key,alter)}else if(!e?.tieIn&&(acc.has(key)?acc.get(key):keyAlter(sp.step,eventKey74(e)))!==alter){g.append(el('text',{class:'score-accidental',x:x+dx-15,y:ny+5,'font-size':16,'text-anchor':'middle',fill:'currentColor'},accidentalSymbol(alter)));acc.set(key,alter)}g.append(el('ellipse',{'data-notehead-pitch-i43':m,cx:x+dx,cy:ny,rx:$('score').dataset.sourceLayoutI39==='yes'?(base===1920?7.4:6.5):(base===1920?7:5.7),ry:$('score').dataset.sourceLayoutI39==='yes'?4.3:4,transform:`rotate(-15 ${x+dx} ${ny})`,fill:base>=960?'var(--paper)':'currentColor',stroke:'currentColor','stroke-width':1.6}));if(dot)g.append(el('circle',{cx:x+dx+11,cy:ny%10===sy%10?ny-4:ny,r:1.7,fill:'currentColor'}))}if(base<1920){let sx=x+(up?5:-5),end=beam?beam.y:up?min-31:max+31;g.append(el('line',{class:'score-stem','pointer-events':'none','data-direction':up?'up':'down',x1:sx,x2:sx,y1:up?max:min,y2:end,stroke:'currentColor','stroke-width':1.3}));for(let i=0;i<(!beam?(base===60?3:base===120?2:base===240?1:0):0);i++){let fy=end+(up?1:-1)*i*7;g.append(el('path',{d:up?`M${sx} ${fy} q12 7 8 18`:`M${sx} ${fy} q12 -7 8 -18`,class:'score-flag','pointer-events':'none',fill:'none',stroke:'currentColor','stroke-width':2}))}}}
+function noteShape(g,x,y,d,pitches,sy,clef,acc,e=null,beam=null,ink=null){let info=rhythmicInfo(d),base=info?.base||480, dot=!!info?.dot;if(!pitches.length){sy+=voiceNumber(e)>0?(voiceNumber(e)%2?-9:9):0;if(base===60){
+ // Three flags in staff coordinates, including on systems without a music font.
+ const rest=el('g',{class:'rest32-88',transform:'translate('+x+' '+(sy+20)+')',fill:'currentColor'});
+ rest.append(el('path',{d:'M6 -15 L-2 15 H-3.5 L4.5 -15 Z'}));
+ for(let i=0;i<3;i++){
+  const a=2-2*i,y=-13+8*i;
+  rest.append(el('circle',{cx:a-2,cy:y,r:2.4}),el('path',{d:'M'+(a-2)+' '+(y+1)+' q3 1 7 -3 q-2 6 -7 4 Z'}))
+ }
+ g.append(rest);return
+}pathGlyph(g,base>=1920?'wholeRest':base>=960?'halfRest':base>=480?'quarterRest':base>=240?'eighthRest':'sixteenthRest',x-6,sy+(base>=960?29:39),.036);if(dot)g.append(el('circle',{cx:x+12,cy:sy+20,r:1.9,fill:'currentColor'}));return}let ys=pitches.map(m=>spelledStaffY(m,sy,clef,e)), up=beam?beam.up:stemUpFor(e,ys,sy);let min=Math.min(...ys),max=Math.max(...ys);for(let i=0;i<ys.length;i++){let ny=ys[i],m=pitches[i],dx=i>0&&Math.abs(ny-ys[i-1])===5?(up?-9:9):0;for(let l=sy+50;l<=ny;l+=10)g.append(el('line',{x1:x+dx-10,x2:x+dx+10,y1:l,y2:l,class:'score-ledger','pointer-events':'none',stroke:'currentColor','stroke-width':1}));for(let l=sy-10;l>=ny;l-=10)g.append(el('line',{x1:x+dx-10,x2:x+dx+10,y1:l,y2:l,class:'score-ledger','pointer-events':'none',stroke:'currentColor','stroke-width':1}));let sp=pitchSpelling(m,e),key=pitchDiatonic(sp),alter=sp.alter;if(ink){drawSourceInk73(g,x+dx,ny,ink);acc.set(key,alter)}else if(!e?.tieIn&&(acc.has(key)?acc.get(key):keyAlter(sp.step,eventKey74(e)))!==alter){g.append(el('text',{class:'score-accidental',x:x+dx-15,y:ny+5,'font-size':16,'text-anchor':'middle',fill:'currentColor'},accidentalSymbol(alter)));acc.set(key,alter)}g.append(el('ellipse',{'data-notehead-pitch-i43':m,cx:x+dx,cy:ny,rx:$('score').dataset.sourceLayoutI39==='yes'?(base===1920?7.4:6.5):(base===1920?7:5.7),ry:$('score').dataset.sourceLayoutI39==='yes'?4.3:4,transform:`rotate(-15 ${x+dx} ${ny})`,fill:base>=960?'var(--paper)':'currentColor',stroke:'currentColor','stroke-width':1.6}));if(dot)g.append(el('circle',{cx:x+dx+11,cy:ny%10===sy%10?ny-4:ny,r:1.7,fill:'currentColor'}))}if(base<1920){let sx=x+(up?5:-5),end=beam?beam.y:up?min-31:max+31;g.append(el('line',{class:'score-stem','pointer-events':'none','data-direction':up?'up':'down',x1:sx,x2:sx,y1:up?max:min,y2:end,stroke:'currentColor','stroke-width':1.3}));for(let i=0;i<(!beam?(base===60?3:base===120?2:base===240?1:0):0);i++){let fy=end+(up?1:-1)*i*7;g.append(el('path',{d:up?`M${sx} ${fy} q12 7 8 18`:`M${sx} ${fy} q12 -7 8 -18`,class:'score-flag','pointer-events':'none',fill:'none',stroke:'currentColor','stroke-width':2}))}}}
 function notationVoices(events){return allocateNotationVoices(events)}
 function gaps(events,start,end){let out=[],at=start;const fill=(a,b)=>{while(a<b){let d=rhythmicInfo(b-a)?b-a:[2880,1920,1440,960,720,480,360,240,180,120,90,60].find(x=>x<=b-a)||b-a;out.push({t:a,d,p:[],implicit:true});a+=d}};for(const e of events){if(e.t>at)fill(at,e.t);out.push(e);at=Math.max(at,e.t+e.d)}if(at<end)fill(at,end);return out}
 /* I39 source geometry: exact authored system boundaries and variable measure widths. */
@@ -5471,7 +5480,7 @@ function scoreEventX(e,list,xpos){
  const x=xpos(e.t);
  if(e.implicit)return x;
  const pair=list.filter(n=>n.t===e.t);
- if(pair.length===2&&pair.some(n=>!n.p.length&&[120,240,480].includes(n.d))&&
+ if(pair.length===2&&pair.some(n=>!n.p.length&&[60,120,240,480].includes(n.d))&&
     pair.every(n=>n.p.length<=1&&!n.tuplet&&!graceOf(n))&&
     pair.some(n=>voiceNumber(n)===1)&&pair.some(n=>voiceNumber(n)===2))return x;
  // Simple two-voice seconds: stems face out. Keep the left head on the time
@@ -5552,7 +5561,7 @@ function scoreNoteHit(g,e,x,sy,clef,ti,center84){
   g.addEventListener('click',ev=>selectPitch(ev,e.p[0]));
  }else{
   if(center84!==undefined){
-   const h=e.d===240?20:28;
+   const h=e.d===60?36:e.d===240?20:28;
    const hit=el('rect',{x:x-9,y:sy+center84-h/2,width:18,height:h,fill:'transparent','pointer-events':'all',class:'rest-hit84'});
    g.append(hit);g.addEventListener('click',ev=>selectPitch(ev,null));return
   }
@@ -5569,7 +5578,7 @@ function voicePicker83(){
      (scoreKeys095.active?cursor!==selected:!selectMode)||
      (window.voiceTransferPhraseI42?.()&&window.scorePhraseContextI52?.()?.mode!=='line'))return;
   const a=tr().events.filter(n=>n.t===selected);
-  if(a.length!==2||!a.every(n=>n.p.length===1||(!n.p.length&&[120,240,480].includes(n.d))))return;
+  if(a.length!==2||!a.every(n=>n.p.length===1||(!n.p.length&&[60,120,240,480].includes(n.d))))return;
   const rows=[1,2].map(v=>a.find(n=>voiceNumber(n)===v));
   if(rows.every(Boolean)&&rows.includes(eventAt(tr(),selected)))return rows
  };
@@ -5611,12 +5620,12 @@ function restLayout84(events,sy,clef){
  const offsets=new Map(),lyrics=new Map();
  for(const r of events){
   const v=voiceNumber(r);
-  if(r.p.length||![1,2].includes(v)||![120,240,480].includes(r.d)||r.tuplet)continue;
+  if(r.p.length||![1,2].includes(v)||![60,120,240,480].includes(r.d)||r.tuplet)continue;
   const other=events.find(n=>voiceNumber(n)===3-v&&n.t<=r.t&&r.t<n.t+n.d);
   if(!other||other.p.length>1||graceOf(other)||other.tuplet)continue;
   const dir=stemDirection(other);
   if(dir&&dir!==(v===1?'down':'up'))continue;
-  const up=v===1,h=r.d===240?9:14;
+  const up=v===1,h=r.d===60?18:r.d===240?9:14;
   let center=up?4:36;
   if(other.p.length){
    const y=spelledStaffY(other.p[0],sy,clef,other)-sy;
@@ -10327,9 +10336,9 @@ function replaceRest84(value){
 function dottedTarget87(){
  if(view!=='score'||p.exact49||!selectMode||scoreKeys095.active||selected===null)return;
  const e=eventAt(tr(),selected);
- if(e&&[1,2].includes(voiceNumber(e))&&[240,360].includes(e.d))return e
+ if(e&&[1,2].includes(voiceNumber(e))&&[120,180,240,360,480,720].includes(e.d))return e
 }
-function dotIndicator87(){const e=dottedTarget87();return e?e.d===360:dotted}
+function dotIndicator87(){const e=dottedTarget87();return e?rhythmicInfo(e.d).dot:dotted}
 function dotSelected87(){
  const e=dottedTarget87();
  if(!e)return false;
@@ -10338,11 +10347,12 @@ function dotSelected87(){
     $('rhythmMode').value!=='normal'||e.p.length!==1||cleanBeams827(e).length||
     t.events.some(n=>n.t<barEndAt(e.t)&&n.t+n.d>barStart(barAtTick(e.t))&&voiceNumber(n)===v&&
      (graceOf(n)||n.tuplet||rhythmicInfo(n.d)?.actual))){
-  toast('Выберите одиночную восьмую без специальной группировки в нужном голосе.');
+  toast('Выберите одиночную четверть, восьмую или шестнадцатую без специальной группировки в нужном голосе.');
   return true
  }
  let apply;
- try{apply=rhythmPlan77(t,e,e.d===240?360:240)}catch(err){toast(err.message);return true}
+ const {base,dot}=rhythmicInfo(e.d);
+ try{apply=rhythmPlan77(t,e,dot?base:base*1.5)}catch(err){toast(err.message);return true}
  edit(apply)
  return true
 }
