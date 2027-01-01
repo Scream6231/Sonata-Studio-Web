@@ -5308,6 +5308,9 @@ function slurSideI40(range,track){
  const voice=voiceNumber(range),events=track?.events||[];
  const own=events.filter(e=>e.p?.length&&(!voice||voiceNumber(e)===voice)&&e.t>=range.start&&e.t<=range.end);
  if(!own.length)return 'above';
+ // An explicit opposite rest still occupies its side of the shared staff.
+ if([1,2].includes(voice)&&events.some(e=>voiceNumber(e)===3-voice&&!e.p.length&&e.t<=range.end&&e.t+e.d>range.start))
+  return voice===1?'above':'below';
  // Simultaneous other notation voices use the conventional outward direction.
  // Distinct voices merely alternating without overlap are treated as a single line.
  const others=events.filter(e=>e.p?.length&&voiceNumber(e)!==voice&&e.t<=range.end&&e.t+e.d>range.start);
@@ -5553,7 +5556,8 @@ function scoreNoteHit(g,e,x,sy,clef,ti,center84){
 function voicePicker83(){
  const pair=()=>{
   if(view!=='score'||p.exact49||selected===null||playing||live||
-     (scoreKeys095.active?cursor!==selected:!selectMode)||window.voiceTransferPhraseI42?.())return;
+     (scoreKeys095.active?cursor!==selected:!selectMode)||
+     (window.voiceTransferPhraseI42?.()&&window.scorePhraseContextI52?.()?.mode!=='line'))return;
   const a=tr().events.filter(n=>n.t===selected);
   if(a.length!==2||!a.every(n=>n.p.length===1||(!n.p.length&&[240,480].includes(n.d))))return;
   const rows=[1,2].map(v=>a.find(n=>voiceNumber(n)===v));
@@ -5572,6 +5576,7 @@ function voicePicker83(){
      $('voiceInput').value=String(v);
      $('voiceInput').dispatchEvent(new Event('change',{bubbles:true}))
     }
+    if(v!==scoreVoiceSelected)window.leaveSlur85?.();
     pick(current,n.t,n.p[0]??null,v);if(n.p.length)preview(n.p[0])
    });
 
@@ -17836,6 +17841,17 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
   const x=range||line;
   badge.hidden=!x&&!waiting;
   badge.textContent=waiting?'Выбор фразы: нажмите последнюю ноту того же голоса. Esc — отмена.':range?'Выбрана фраза: '+label(range.start)+' → '+label(range.end)+' · Shift+←/→ · S · H · Ctrl+C/X · R · Esc':line?'Лига: '+label(line.start)+' → '+label(line.end)+' · Пробел длиннее · Shift+Пробел короче · X сторона · Shift+X авто · Esc выход':'';
+  if(line&&[1,2].includes(line.voice)&&tr().events.some(e=>voiceNumber(e)===3-line.voice)){
+   badge.textContent='Г'+line.voice+' · '+label(line.start)+' → '+label(line.end)+' ';
+   for(const [id,title,action] of [
+    ['short','− · Shift+Пробел',()=>adjust(-1)],['long','+ · Пробел',()=>adjust(1)],
+    ['flip','Сторона · X',()=>flipLine()],['auto','Авто',()=>flipLine(true)],['exit','Готово',clear]
+   ]){
+    const b=document.createElement('button');b.type='button';b.textContent=title;b.dataset.slur85=id;
+    b.onclick=()=>{if(!p.exact49&&view==='score'&&!playing&&!live&&lineValid())action()};
+    badge.append(b)
+   }
+  }
   selectButton?.setAttribute('aria-pressed',String(!!waiting));
   selectButton?.classList.toggle('active',!!waiting);
   document.querySelectorAll('#score .phraseRangeI40').forEach(n=>n.classList.remove('phraseRangeI40'));
@@ -17990,6 +18006,7 @@ if(nativeBridge?.general29&&browserVstAvailable100()){
   },true);
   // Shared read-only ordinary-score passage selection for editing commands.
   // Never expose exact-model IDs through an integer-tick selector.
+  window.leaveSlur85=()=>{if(line)clear()};
   window.scorePhraseContextI52=()=>{
    if(p.exact49||view!=='score'||!selectMode||scoreKeys095.active)return null;
    if(waiting&&staff(waiting))return {mode:'waiting',voice:waiting.voice,start:waiting.tick,end:waiting.tick};
