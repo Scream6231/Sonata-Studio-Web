@@ -5589,15 +5589,19 @@ function plainUnison82(a,b,list){
 // A second voice is not itself a collision. Keep the shared time axis
 // for two outward-facing stems with room for both notehead hit regions.
 function clearColumn98(pair,list){
- if(pair.length!==2||!pair.every(n=>n.p.length===1&&[240,480,960].includes(n.d)&&
+ if(pair.length!==2||!pair.every(n=>n.p.length>=1&&n.p.length<=3&&[240,480,960].includes(n.d)&&
     !n.tuplet&&!n.tieIn&&!n.tieOut&&!graceOf(n)&&!sourceInkFor73(n)))return false;
  const a=pair.find(n=>voiceNumber(n)===1),b=pair.find(n=>voiceNumber(n)===2);
  if(!a||!b||stemDirection(a)==='down'||stemDirection(b)==='up')return false;
- const written=n=>pitchSpelling(n.p[0],n),high=written(a),low=written(b);
- if(pitchDiatonic(high)-pitchDiatonic(low)<3)return false;
+ // A single open chord keeps its column only if all heads can share
+ // a stem without horizontal displacement, including their hit targets.
+ if(b.p.length!==1)return false;
+ const written=n=>n.p.map(m=>pitchSpelling(m,n)),high=written(a),low=written(b);
+ if([high,low].some(row=>row.some((s,i)=>i&&pitchDiatonic(s)-pitchDiatonic(row[i-1])<2)))return false;
+ if(pitchDiatonic(high[0])-pitchDiatonic(low.at(-1))<3)return false;
  // Keep the existing offset if accidental columns might be needed.
  const key=eventKey74(a);
- for(const s of [high,low]){
+ for(const s of [...high,...low]){
   if(s.alter!==keyAlter(s.step,key))return false;
   if(list.some(n=>n.t<a.t&&n.p.some(m=>{
    const w=pitchSpelling(m,n);
@@ -16767,7 +16771,28 @@ function separateClipI3(x){
  menu.onclick=function(...args){
   const q=p,t=tr(),event=eventAt(t,selected);
   previous.apply(this,args);
-  if(!event||event.p.length<2||!$('modal').open)return;
+  if(!event||!$('modal').open)return;
+  const m=scorePitch;
+  const ready=()=>p===q&&!p.exact49&&view==='score'&&selectMode&&!scoreKeys095.active&&!playing&&!live&&
+    t===tr()&&eventAt(t,selected)===event&&scorePitch===m&&event.p.includes(m)&&
+    scoreVoiceSelected===voiceNumber(event)&&!window.voiceTransferPhraseI42?.();
+  if(ready()){
+   const run=step=>{
+    $('modal').close();
+    if(!ready())return toast('Выберите головку заново.');
+    chordHead79(step)
+   };
+   const row=node('div',null,'quickExpressionGroupI44');
+   row.id='heads99';
+   for(const step of 'CDEFGAB'){
+    const add=btn('+'+step,()=>run(step));
+    add.title='Добавить выше выбранной головки · Shift+'+step;
+    row.append(add)
+   }
+   if(event.p.length>1)row.append(btn('Убрать головку',()=>run(null)));
+   $('modalBody').firstElementChild.append(node('p','Аккорд · добавить звук выше выбранной головки или снять её (Shift+Delete).','muted'),row)
+  }
+  if(event.p.length<2)return;
   const open=btn('Разделить аккорд по голосам…',()=>split(q,t,event));
   open.id='chordSplitI15';
   $('modalBody').firstElementChild.append(open);
