@@ -5586,10 +5586,31 @@ function plainUnison82(a,b,list){
     spellingCode(s)===spellingCode(pitchSpelling(a.p[0],a))
  })
 }
+// A second voice is not itself a collision. Keep the shared time axis
+// for two outward-facing stems with room for both notehead hit regions.
+function clearColumn98(pair,list){
+ if(pair.length!==2||!pair.every(n=>n.p.length===1&&[240,480,960].includes(n.d)&&
+    !n.tuplet&&!n.tieIn&&!n.tieOut&&!graceOf(n)&&!sourceInkFor73(n)))return false;
+ const a=pair.find(n=>voiceNumber(n)===1),b=pair.find(n=>voiceNumber(n)===2);
+ if(!a||!b||stemDirection(a)==='down'||stemDirection(b)==='up')return false;
+ const written=n=>pitchSpelling(n.p[0],n),high=written(a),low=written(b);
+ if(pitchDiatonic(high)-pitchDiatonic(low)<3)return false;
+ // Keep the existing offset if accidental columns might be needed.
+ const key=eventKey74(a);
+ for(const s of [high,low]){
+  if(s.alter!==keyAlter(s.step,key))return false;
+  if(list.some(n=>n.t<a.t&&n.p.some(m=>{
+   const w=pitchSpelling(m,n);
+   return pitchDiatonic(w)===pitchDiatonic(s)&&w.alter!==s.alter
+  })))return false;
+ }
+ return true
+}
 function scoreEventX(e,list,xpos){
  const x=xpos(e.t);
  if(e.implicit)return x;
  const pair=list.filter(n=>n.t===e.t);
+ if(clearColumn98(pair,list))return x;
  if(pair.length===2&&pair.some(n=>!n.p.length&&[60,120,240,480].includes(n.d))&&
     pair.every(n=>n.p.length<=1&&!n.tuplet&&!graceOf(n))&&
     pair.some(n=>voiceNumber(n)===1)&&pair.some(n=>voiceNumber(n)===2))return x;
