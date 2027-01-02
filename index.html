@@ -19158,10 +19158,32 @@ function picker54(id){
  function copy(){
   const next=selectSource();if(next.error){clip=null;toast(next.error+' Буфер Sonata очищен.');return false}
   if(window.voiceTransferPhraseI42?.()&&[1,2].includes(next.voice))next.restTrack102=tr().id;
+  if(next.restTrack102){
+   const t=tr(),a=next.end-next.span;
+   if(plainStaff106(t)&&next.events.length===2&&next.span===960&&barEndAt(a)===a+480&&
+      next.events.every((e,i)=>e.t===480*i&&e.d===480&&e.p.length===1)){
+    next.staff106={clef:t.clef,codes:next.events.map(e=>
+     spellingCode(pitchSpelling(e.p[0],e,at74(t,barAtTick(a+e.t)).fifths)))}
+   }
+  }
   clip=next;toast('Скопировано в буфер Sonata: '+clip.events.length+' событий'+(clip.ranges.length?', обозначений '+clip.ranges.length:'')+(next.restTrack102?'. Выберите пустое место или паузу своего голоса и Ctrl+V.':'. Выберите пустое место и Ctrl+V.'));return true;
  }
  // Explicit opt-in via a selected rest. Never infer a target voice from
  // the cursor, overwrite lyrics, or consume another lane.
+ function plainStaff106(t){
+  return t&&['treble','bass'].includes(t.clef)&&!t.transpose&&!t.transposition&&!t.transpose58
+ }
+ // Only whole rests. Compare bar offsets, meters and lengths independently of written keys.
+ function transfer106(source,t,dest,finish){
+  const meta=source.staff106,origin=p.tracks.find(x=>x.id===source.restTrack102);
+  if(!meta||!plainStaff106(origin)||!plainStaff106(t)||origin.clef!==meta.clef||
+     t.clef===meta.clef||barEndAt(dest)!==dest+480)return null;
+  const metric=s=>JSON.stringify(JSON.parse(s).map(row=>row.slice(0,3)));
+  const target=profile(dest,finish);
+  if(metric(target)!==metric(source.profile))return null;
+  const events=source.events.map((e,i)=>({...e,spellings:{[e.p[0]]:meta.codes[i]}}));
+  return {...source,events,restTrack102:t.id,profile:target}
+ }
  function chordPhrase105(events){
   if(events.length!==2)return false;
   const [a,b]=events;
@@ -19230,6 +19252,13 @@ function picker54(id){
   const finish=dest+source.span;
   if(finish>projectEnd())return toast('Добавьте такты для вставки.');
   const hits=t.events.filter(e=>overlap(e.t,e.t+e.d,dest,finish));
+  if(hits.length&&!duplicate&&source.restTrack102&&source.restTrack102!==t.id){
+   const transfer=transfer106(source,t,dest,finish);
+   const lane=hits.filter(e=>voiceNumber(e)===source.voice);
+   if(!transfer||lane.length!==2||lane.some(e=>e.d!==480||e.p.length))
+    return toast('Между станами G/F выберите две свободные четвертные паузы того же голоса через черту с совпадающими размерами.');
+   source=transfer
+  }
   const replace=hits.length&&!duplicate?replaceable102(t,source,dest,finish,hits,offset??0,offset!==null):null;
   if(offset===null&&!duplicate&&source.restTrack102&&!fixed()&&(!replace||profile(dest,finish)!==source.profile)){
    const rest=hits.find(e=>e.t===dest&&!e.p.length&&voiceNumber(e)===source.voice);
