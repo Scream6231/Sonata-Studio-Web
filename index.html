@@ -5330,12 +5330,60 @@ function rangeMenu(){let t=tr(),v=voiceNumber(eventAt(t,selected))||inputVoice()
  function rejectOverlap(){warning.textContent='На этом стане уже есть вилка. Выберите непересекающийся диапазон.';warning.hidden=false}
  for(const field of [a,z,kind])field.addEventListener('change',()=>warning.hidden=true);
 
- function refresh(){warning.hidden=true;list.replaceChildren();let rs=cleanRanges(t);if(!rs.length)list.append(node('p','На этом стане пока нет диапазонов.','muted'));for(let r of rs){let row=node('div',null,'tempo-row');row.append(node('span',`${rangeLabel(r.kind)}${r.voice?' · голос '+r.voice:''} · ${tickLabel(r.start)} → ${tickLabel(r.end)}${r.kind==='slur'&&!activeSlur(t,r)?' (нет крайней ноты)':''}`),btn('Удалить',()=>{edit(()=>{t.ranges=cleanRanges(t).filter(x=>!(x.kind===r.kind&&x.start===r.start&&x.end===r.end))});refresh()}));list.append(row)}}
- d.append(node('p',t.name+(v?' · Выбор нот голоса '+v:' · Все голоса')+' · Вилки меняют громкость всех голосов этого стана. Выберите начальную и конечную ноты.','muted'),label('Обозначение',kind),label('Начальная нота',a),label('Конечная нота',z),btn('Добавить диапазон',()=>{let r={kind:kind.value,start:+a.value,end:+z.value,...(kind.value==='slur'?{voice:v}:{})};if(notes.length<2||r.start>=r.end)return toast('Выберите две ноты в хронологическом порядке');let rs=cleanRanges(t);if(r.kind!=='slur'&&rs.some(x=>x.kind!=='slur'&&x.start<r.end&&r.start<x.end))
- return rejectOverlap();
- if(r.kind==='slur'&&rs.some(x=>x.kind==='slur'&&x.voice===r.voice&&x.start===r.start&&x.end===r.end))
- return toast('Эта фразировочная лига уже задана.');
- if(rs.length>=512)return toast('Достигнут предел диапазонов');if(edit(()=>{t.ranges=rs.concat(r)})!==false)refresh()},'primary'),warning,list);refresh();modal('Динамика фразы и лиги',d)}
+ // Rows are normalized for display. Mutate only their unique authored source.
+ let target=null,prior=null;
+ function warn(text){warning.textContent=text;warning.hidden=false}
+ function source(r){
+  const matches=(t.ranges||[]).filter(x=>x.kind===r.kind&&x.start===r.start&&x.end===r.end&&
+   (r.kind!=='slur'||voiceNumber(x)===voiceNumber(r)));
+  return matches.length===1?matches[0]:null
+ }
+ function commit(old,next){
+  const raw=t.ranges||[];
+  if(t!==tr()||p.exact49||playing||live||cleanRanges(t).length!==raw.length||
+     (old&&(!raw.includes(old)||source(old)!==old)))
+   return warn('Остановите воспроизведение и проверьте диапазоны. Изменения не внесены.');
+  const updated=old?(next?raw.map(x=>x===old?{...x,...next}:x):raw.filter(x=>x!==old)):cleanRanges(t).concat(next);
+  if(updated.length>512||cleanRanges({...t,ranges:updated}).length!==updated.length)
+   return warn('Невозможно сохранить все диапазоны. Проверьте границы.');
+  if(edit(()=>{t.ranges=updated})!==false)refresh()
+ }
+ const save=btn('Добавить диапазон',()=>{
+  const r={kind:kind.value,start:+a.value,end:+z.value,...(kind.value==='slur'?{voice:v}:{})};
+  if(!notes.includes(r.start)||!notes.includes(r.end)||r.start>=r.end)
+   return warn('Выберите две ноты в хронологическом порядке.');
+  if(target&&r.kind==='slur')return warn('Для вилки выберите crescendo или diminuendo.');
+  if(r.kind!=='slur'&&(t.ranges||[]).some(x=>x!==target&&x.kind!=='slur'&&x.start<r.end&&r.start<x.end))
+   return rejectOverlap();
+  if(target&&target.kind===r.kind&&target.start===r.start&&target.end===r.end)return refresh();
+  commit(target,r)
+ },'primary');
+ const cancel=btn('Отменить правку',()=>refresh());
+ function refresh(){
+  if(prior)[kind.value,a.value,z.value]=prior;
+  target=prior=null;kind.querySelector('[value="slur"]').disabled=false;
+  save.textContent='Добавить диапазон';cancel.hidden=true;
+  warning.hidden=true;list.hidden=false;list.replaceChildren();
+  const rs=cleanRanges(t);
+  if(!rs.length)list.append(node('p','На этом стане пока нет диапазонов.','muted'));
+  for(const r of rs){
+   const row=node('div',null,'tempo-row'),old=source(r);
+   row.append(node('span',rangeLabel(r.kind)+(r.voice?' · голос '+r.voice:'')+' · '+tickLabel(r.start)+' → '+tickLabel(r.end)+(r.kind==='slur'&&!activeSlur(t,r)?' (нет крайней ноты)':'')));
+   if(r.kind!=='slur')row.append(btn('Изменить',()=>{
+    if(!old||!notes.includes(r.start)||!notes.includes(r.end))
+     return warn('Выберите голос с нотами на обеих границах вилки.');
+    prior=[kind.value,a.value,z.value];target=old;
+    kind.value=r.kind;a.value=r.start;z.value=r.end;
+    kind.querySelector('[value="slur"]').disabled=true;
+    save.textContent='Сохранить вилку';cancel.hidden=false;list.hidden=true;warning.hidden=true;kind.focus()
+   }));
+   row.append(btn('Удалить',()=>old?commit(old,null):warn('Неоднозначный диапазон. Удаление отменено.')));
+   list.append(row)
+  }
+ }
+ d.append(node('p',t.name+(v?' · Выбор нот голоса '+v:' · Все голоса')+' · Вилки меняют громкость всех голосов этого стана. Выберите начальную и конечную ноты.','muted'),label('Обозначение',kind),label('Начальная нота',a),label('Конечная нота',z),save,cancel,warning,list);
+ refresh();modal('Динамика фразы и лиги',d)
+}
 // Compute the dynamics independently of the raw velocity. Explicit dynamics at the end override the default target.
 function expressionProfile(t,q=p){let marks=t.events.filter(e=>e.dynamic&&e.p.length).map(e=>({tick:e.t,value:dynamicValue(e.dynamic)})),ranges=cleanRanges(t,q).filter(r=>r.kind!=='slur'),points=[],previous=85,i=0;
  for(let r of ranges){while(i<marks.length&&marks[i].tick<=r.start){previous=marks[i].value;points.push(marks[i++])}let from=previous,to=clamp(from+(r.kind==='crescendo'?32:-32),1,127);let k=i;while(k<marks.length&&marks[k].tick<=r.end){if(marks[k].tick===r.end)to=marks[k].value;k++} // interior explicit marks split the ramp into segments
