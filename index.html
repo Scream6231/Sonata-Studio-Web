@@ -19162,17 +19162,26 @@ function picker54(id){
  }
  // Explicit opt-in via a selected rest. Never infer a target voice from
  // the cursor, overwrite lyrics, or consume another lane.
+ function chordPhrase105(events){
+  if(events.length!==2)return false;
+  const [a,b]=events;
+  return a.p.length===2&&a.p[0]<a.p[1]&&a.t===0&&a.d===480&&
+    b.p.length===1&&b.t===a.t+a.d&&b.d===240
+ }
  function replaceable102(t,source,dest,finish,hits,offset=0,partial=false){
   const anchor=dest-offset;
   const v=source.voice;
   if(!source.restTrack102||source.restTrack102!==t.id||selected!==anchor||
      scoreVoiceSelected!==v||scorePitch!==null||!hits.length)return null;
-  const simple=e=>[1,2].includes(voiceNumber(e))&&e.p.length<=1&&
+  const simple=(e,max=1)=>[1,2].includes(voiceNumber(e))&&e.p.length<=max&&
     ([120,240,480,960].includes(e.d)||(partial&&!e.p.length&&e.d===720))&&!e.tuplet&&!graceOf(e)&&!e.tieIn&&!e.tieOut&&!e.beams827?.length;
-  if(!hits.every(simple)||source.ranges.some(r=>r.kind!=='slur'||voiceNumber(r)!==v))return null;
+  if(!hits.every(e=>simple(e))||source.ranges.some(r=>r.kind!=='slur'||voiceNumber(r)!==v))return null;
+  const chord=chordPhrase105(source.events);
+  if(chord&&(meterAtBar(barAtTick(dest))!=='4/4'||barEndAt(dest)!==dest+480||
+     meterAtBar(barAtTick(dest+480))!=='6/8'))return null;
   let at=dest;
   for(const e of source.events){
-   if(!simple(e)||e.dynamic||e.t+dest!==at||at+e.d>barEndAt(at))return null;
+   if(!simple(e,chord&&e===source.events[0]?2:1)||e.dynamic||e.t+dest!==at||at+e.d>barEndAt(at))return null;
    at+=e.d
   }
   if(at!==finish)return null;
@@ -19295,7 +19304,7 @@ function picker54(id){
     tick+=e.d
    }
    events.sort((a,b)=>a.t-b.t);
-   if(cut&&sourceEvents.every(e=>e.p.length<=1))snapshot.restTrack102=t.id
+   if(cut&&(sourceEvents.every(e=>e.p.length<=1)||chordPhrase105(snapshot.events)))snapshot.restTrack102=t.id
   }
   if(!compatible(events))return toast('Проверка оставшихся событий не пройдена. Ноты и буфер сохранены.');
   if(edit(()=>{
