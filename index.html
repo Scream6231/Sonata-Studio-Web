@@ -5642,7 +5642,7 @@ function scoreEventX(e,list,xpos){
  if(e.implicit)return x;
  const pair=list.filter(n=>n.t===e.t);
  if(clearColumn98(pair,list))return x;
- if(pair.length===2&&pair.some(n=>!n.p.length&&[60,120,240,480].includes(n.d))&&
+ if(pair.length===2&&pair.some(n=>!n.p.length&&[60,120,240,480,720,960].includes(n.d))&&
     pair.every(n=>n.p.length<=1&&!n.tuplet&&!graceOf(n))&&
     pair.some(n=>voiceNumber(n)===1)&&pair.some(n=>voiceNumber(n)===2))return x;
  // Simple two-voice seconds: stems face out. Keep the left head on the time
@@ -5740,7 +5740,7 @@ function voicePicker83(){
      (scoreKeys095.active?cursor!==selected:!selectMode)||
      (window.voiceTransferPhraseI42?.()&&window.scorePhraseContextI52?.()?.mode!=='line'))return;
   const a=tr().events.filter(n=>n.t===selected);
-  if(a.length!==2||!a.every(n=>n.p.length===1||(!n.p.length&&[60,120,160,240,480].includes(n.d))))return;
+  if(a.length!==2||!a.every(n=>n.p.length===1||(!n.p.length&&[60,120,160,240,480,720,960].includes(n.d))))return;
   const rows=[1,2].map(v=>a.find(n=>voiceNumber(n)===v));
   if(rows.every(Boolean)&&rows.includes(eventAt(tr(),selected)))return rows
  };
@@ -5782,7 +5782,7 @@ function restLayout84(events,sy,clef){
  const offsets=new Map(),lyrics=new Map();
  for(const r of events){
   const v=voiceNumber(r);
-  if(r.p.length||![1,2].includes(v)||![60,120,160,240,480].includes(r.d)||r.tuplet)continue;
+  if(r.p.length||![1,2].includes(v)||![60,120,160,240,480,720,960].includes(r.d)||r.tuplet)continue;
   const other=events.find(n=>voiceNumber(n)===3-v&&n.t<=r.t&&r.t<n.t+n.d);
   if(!other||other.p.length>1||graceOf(other)||other.tuplet)continue;
   const dir=stemDirection(other);
@@ -19158,16 +19158,17 @@ function picker54(id){
  function copy(){
   const next=selectSource();if(next.error){clip=null;toast(next.error+' Буфер Sonata очищен.');return false}
   if(window.voiceTransferPhraseI42?.()&&[1,2].includes(next.voice))next.restTrack102=tr().id;
-  clip=next;toast('Скопировано в буфер Sonata: '+clip.events.length+' событий'+(clip.ranges.length?', обозначений '+clip.ranges.length:'')+(next.restTrack102?'. Выберите пустое место или целые паузы своего голоса и Ctrl+V.':'. Выберите пустое место и Ctrl+V.'));return true;
+  clip=next;toast('Скопировано в буфер Sonata: '+clip.events.length+' событий'+(clip.ranges.length?', обозначений '+clip.ranges.length:'')+(next.restTrack102?'. Выберите пустое место или паузу своего голоса и Ctrl+V.':'. Выберите пустое место и Ctrl+V.'));return true;
  }
  // Explicit opt-in via a selected rest. Never infer a target voice from
- // the cursor, split a rest, overwrite lyrics, or consume another lane.
- function replaceable102(t,source,dest,finish,hits){
+ // the cursor, overwrite lyrics, or consume another lane.
+ function replaceable102(t,source,dest,finish,hits,offset=0,partial=false){
+  const anchor=dest-offset;
   const v=source.voice;
-  if(!source.restTrack102||source.restTrack102!==t.id||selected!==dest||
+  if(!source.restTrack102||source.restTrack102!==t.id||selected!==anchor||
      scoreVoiceSelected!==v||scorePitch!==null||!hits.length)return null;
   const simple=e=>[1,2].includes(voiceNumber(e))&&e.p.length<=1&&
-    [120,240,480,960].includes(e.d)&&!e.tuplet&&!graceOf(e)&&!e.tieIn&&!e.tieOut&&!e.beams827?.length;
+    ([120,240,480,960].includes(e.d)||(partial&&!e.p.length&&e.d===720))&&!e.tuplet&&!graceOf(e)&&!e.tieIn&&!e.tieOut&&!e.beams827?.length;
   if(!hits.every(simple)||source.ranges.some(r=>r.kind!=='slur'||voiceNumber(r)!==v))return null;
   let at=dest;
   for(const e of source.events){
@@ -19176,21 +19177,43 @@ function picker54(id){
   }
   if(at!==finish)return null;
   const rests=hits.filter(n=>voiceNumber(n)===v).sort((a,b)=>a.t-b.t);
-  at=dest;
+  at=anchor;
   for(const r of rests){
    if(r.p.length||r.t!==at||Object.keys(r).some(k=>!['t','d','v','p','voice'].includes(k)))return null;
    at+=r.d
   }
-  if(at!==finish)return null;
+  const fragments=[];
+  if(at<finish||!rests.length||offset>=rests[0].d)return null;
+  if(offset||at>finish){
+   if(!partial||linked(t,anchor,at)||spanMarks(t,anchor,at)||
+      (t.ranges||[]).some(r=>r&&r.start<at&&r.end>=anchor))return null;
+   for(const e of source.events){
+    const tick=dest+e.t,j=barAtTick(tick),m=meterAtBar(j),pos=tick-barStart(j);
+    if(![240,480].includes(e.d)||!['4/4','6/8'].includes(m)||pos%240||
+       (m==='6/8'?pos%720+e.d>720:e.d===480&&pos%480))return null
+   }
+   function split(r,a,b){
+    if(a===b)return true;
+    const j=barAtTick(r.t),m=meterAtBar(j),unit=m==='4/4'?960:m==='6/8'?720:0;
+    if(!unit||r.d!==unit||barStart(j+1)-barStart(j)!==2*unit||
+       (r.t-barStart(j))%unit||(b-a)%240)return false;
+    while(a<b){
+     const d=b-a>=480&&(a-r.t)%480===0?480:240;
+     fragments.push({...r,t:a,d});a+=d
+    }
+    return true
+   }
+   if(!split(rests[0],anchor,dest)||!split(rests.at(-1),finish,at))return null
+  }
   for(const n of hits)if(voiceNumber(n)!==v){
    for(const m of n.p){
     const tie=tieFlags45(t,n,m);
     if(tie.start||tie.stop||source.events.some(e=>e.p.includes(m)&&overlap(n.t,n.t+n.d,dest+e.t,dest+e.t+e.d)))return null
    }
   }
-  return new Set(rests)
+  return {removed:new Set(rests),fragments}
  }
- function paste(source=clip,dest=cursor,duplicate=false){
+ function paste(source=clip,dest=cursor,duplicate=false,offset=null){
   if(!source)return toast('Буфер Sonata пуст. Выберите ноту/фразу и Ctrl+C.');
   const t=tr(),phrase=window.voiceTransferPhraseI42?.();
   if(phrase&&!duplicate)return toast('Снимите выделение фразы, укажите пустую позицию вставки.');
@@ -19198,8 +19221,31 @@ function picker54(id){
   const finish=dest+source.span;
   if(finish>projectEnd())return toast('Добавьте такты для вставки.');
   const hits=t.events.filter(e=>overlap(e.t,e.t+e.d,dest,finish));
-  const replace=hits.length&&!duplicate?replaceable102(t,source,dest,finish,hits):null;
-  if(hits.length&&!replace)return toast('Место вставки занято. Для фразы выберите целые простые паузы своего голоса точно на её длину.');
+  const replace=hits.length&&!duplicate?replaceable102(t,source,dest,finish,hits,offset??0,offset!==null):null;
+  if(offset===null&&!duplicate&&source.restTrack102&&!fixed()&&(!replace||profile(dest,finish)!==source.profile)){
+   const rest=hits.find(e=>e.t===dest&&!e.p.length&&voiceNumber(e)===source.voice);
+   if(rest&&[720,960].includes(rest.d)){
+    const box=node('div',null,'formstack');
+    for(let k=0;k<rest.d;k+=240){
+     const a=dest+k,b=finish+k;
+     if(b>projectEnd()||profile(a,b)!==source.profile)continue;
+     const plan=replaceable102(t,source,a,b,t.events.filter(e=>overlap(e.t,e.t+e.d,dest,b)),k,true);
+     if(!plan?.fragments.length)continue;
+     const action=btn(k?'Смещение в восьмых от начала паузы · '+k/240:'В начало паузы',()=>{
+      $('modal').close();
+      if(!scope()||clip!==source||tr()!==t||cursor!==dest||!t.events.includes(rest))
+       return toast('Выберите паузу заново.');
+      paste(source,a,false,k)
+     });
+     action.id='restOffset103_'+k;box.append(action)
+    }
+    if(box.childElementCount){
+     box.append(btn('Отмена',()=>$('modal').close()));
+     return modal('Вставить фразу в паузу',box)
+    }
+   }
+  }
+  if(hits.length&&!replace)return toast('Место вставки занято. Для фразы выберите простые паузы своего голоса с подходящим ритмом.');
   if(fixed())return toast('Вставка в фиксированной импортированной вёрстке пока недоступна.');
   if(linked(t,dest,finish))return toast('Сначала сделайте связанный клип независимым.');
   if(profile(dest,finish)!==source.profile)return toast('Размеры, границы тактов или тональности места вставки отличаются.');
@@ -19209,8 +19255,8 @@ function picker54(id){
   const raw=Array.isArray(t.ranges)?t.ranges:[];
   if(raw.some(r=>r&&(r.kind==='slur'?r.start<finish&&r.end>=dest:overlap(r.start,r.end,dest,finish))))return toast('В месте вставки уже есть фразовое обозначение.');
   const copies=source.events.map(e=>({...clone(e),t:e.t+dest})),rangeCopies=source.ranges.map(r=>({...clone(r),start:r.start+dest,end:r.end+dest}));
-  const remaining=replace?t.events.filter(e=>!replace.has(e)):t.events;
-  const events=[...remaining,...copies].sort((a,b)=>a.t-b.t),ranges=[...raw,...rangeCopies];
+  const remaining=replace?t.events.filter(e=>!replace.removed.has(e)):t.events;
+  const events=[...remaining,...(replace?.fragments||[]),...copies].sort((a,b)=>a.t-b.t),ranges=[...raw,...rangeCopies];
   if(ranges.length>512||!compatible(events))return toast('Вставка не прошла проверку голосов или предела обозначений.');
   const checked=cleanRanges({...t,events,ranges});
   if(rangeCopies.some(r=>!checked.some(x=>x.kind===r.kind&&x.start===r.start&&x.end===r.end&&voiceNumber(x)===voiceNumber(r))))return toast('Вставка фразовых обозначений не прошла проверку.');
