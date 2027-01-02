@@ -19157,7 +19157,38 @@ function picker54(id){
  }
  function copy(){
   const next=selectSource();if(next.error){clip=null;toast(next.error+' Буфер Sonata очищен.');return false}
-  clip=next;toast('Скопировано в буфер Sonata: '+clip.events.length+' событий'+(clip.ranges.length?', обозначений '+clip.ranges.length:'')+'. Выберите пустое место и Ctrl+V.');return true;
+  if(window.voiceTransferPhraseI42?.()&&[1,2].includes(next.voice))next.restTrack102=tr().id;
+  clip=next;toast('Скопировано в буфер Sonata: '+clip.events.length+' событий'+(clip.ranges.length?', обозначений '+clip.ranges.length:'')+(next.restTrack102?'. Выберите пустое место или целые паузы своего голоса и Ctrl+V.':'. Выберите пустое место и Ctrl+V.'));return true;
+ }
+ // Explicit opt-in via a selected rest. Never infer a target voice from
+ // the cursor, split a rest, overwrite lyrics, or consume another lane.
+ function replaceable102(t,source,dest,finish,hits){
+  const v=source.voice;
+  if(!source.restTrack102||source.restTrack102!==t.id||selected!==dest||
+     scoreVoiceSelected!==v||scorePitch!==null||!hits.length)return null;
+  const simple=e=>[1,2].includes(voiceNumber(e))&&e.p.length<=1&&
+    [120,240,480,960].includes(e.d)&&!e.tuplet&&!graceOf(e)&&!e.tieIn&&!e.tieOut&&!e.beams827?.length;
+  if(!hits.every(simple)||source.ranges.some(r=>r.kind!=='slur'||voiceNumber(r)!==v))return null;
+  let at=dest;
+  for(const e of source.events){
+   if(!simple(e)||e.dynamic||e.t+dest!==at||at+e.d>barEndAt(at))return null;
+   at+=e.d
+  }
+  if(at!==finish)return null;
+  const rests=hits.filter(n=>voiceNumber(n)===v).sort((a,b)=>a.t-b.t);
+  at=dest;
+  for(const r of rests){
+   if(r.p.length||r.t!==at||Object.keys(r).some(k=>!['t','d','v','p','voice'].includes(k)))return null;
+   at+=r.d
+  }
+  if(at!==finish)return null;
+  for(const n of hits)if(voiceNumber(n)!==v){
+   for(const m of n.p){
+    const tie=tieFlags45(t,n,m);
+    if(tie.start||tie.stop||source.events.some(e=>e.p.includes(m)&&overlap(n.t,n.t+n.d,dest+e.t,dest+e.t+e.d)))return null
+   }
+  }
+  return new Set(rests)
  }
  function paste(source=clip,dest=cursor,duplicate=false){
   if(!source)return toast('Буфер Sonata пуст. Выберите ноту/фразу и Ctrl+C.');
@@ -19166,7 +19197,9 @@ function picker54(id){
   if(!Number.isInteger(dest)||dest<0)return toast('Укажите место вставки на стане.');
   const finish=dest+source.span;
   if(finish>projectEnd())return toast('Добавьте такты для вставки.');
-  if(t.events.some(e=>overlap(e.t,e.t+e.d,dest,finish)))return toast('Место вставки занято; ничего не изменено.');
+  const hits=t.events.filter(e=>overlap(e.t,e.t+e.d,dest,finish));
+  const replace=hits.length&&!duplicate?replaceable102(t,source,dest,finish,hits):null;
+  if(hits.length&&!replace)return toast('Место вставки занято. Для фразы выберите целые простые паузы своего голоса точно на её длину.');
   if(fixed())return toast('Вставка в фиксированной импортированной вёрстке пока недоступна.');
   if(linked(t,dest,finish))return toast('Сначала сделайте связанный клип независимым.');
   if(profile(dest,finish)!==source.profile)return toast('Размеры, границы тактов или тональности места вставки отличаются.');
@@ -19176,7 +19209,8 @@ function picker54(id){
   const raw=Array.isArray(t.ranges)?t.ranges:[];
   if(raw.some(r=>r&&(r.kind==='slur'?r.start<finish&&r.end>=dest:overlap(r.start,r.end,dest,finish))))return toast('В месте вставки уже есть фразовое обозначение.');
   const copies=source.events.map(e=>({...clone(e),t:e.t+dest})),rangeCopies=source.ranges.map(r=>({...clone(r),start:r.start+dest,end:r.end+dest}));
-  const events=[...t.events,...copies].sort((a,b)=>a.t-b.t),ranges=[...raw,...rangeCopies];
+  const remaining=replace?t.events.filter(e=>!replace.has(e)):t.events;
+  const events=[...remaining,...copies].sort((a,b)=>a.t-b.t),ranges=[...raw,...rangeCopies];
   if(ranges.length>512||!compatible(events))return toast('Вставка не прошла проверку голосов или предела обозначений.');
   const checked=cleanRanges({...t,events,ranges});
   if(rangeCopies.some(r=>!checked.some(x=>x.kind===r.kind&&x.start===r.start&&x.end===r.end&&voiceNumber(x)===voiceNumber(r))))return toast('Вставка фразовых обозначений не прошла проверку.');
@@ -19252,7 +19286,7 @@ function picker54(id){
   // Both are visible in the existing compact editbar, so touch users need no physical keyboard.
   const a=btn('⧉',()=>{if(scope())copy();else toast('Перейдите в режим выбора ↖.');});a.id='scoreCopyI45';a.title='Копировать ноту/аккорд/паузу/фразу · Ctrl+C (буфер Sonata)';a.setAttribute('aria-label',a.title);
   a.available57=()=>scope()&&!selectSource().error;
-  const z=btn('▣',()=>{if(scope())paste();else toast('Перейдите в режим выбора ↖.');});z.id='scorePasteI45';z.title='Вставить в выбранное пустое место · Ctrl+V (буфер Sonata)';z.setAttribute('aria-label',z.title);
+  const z=btn('▣',()=>{if(scope())paste();else toast('Перейдите в режим выбора ↖.');});z.id='scorePasteI45';z.title='Вставить в пустое место или на целые паузы голоса · Ctrl+V (буфер Sonata)';z.setAttribute('aria-label',z.title);
   z.available57=()=>scope()&&!!clip&&!window.voiceTransferPhraseI42?.()&&Number.isInteger(cursor)&&cursor>=0&&cursor+clip.span<=projectEnd();
   const del=$('delete');
   const cut=btn('✂',()=>{if(scope())cutDelete(true);else toast('Перейдите в режим выбора ↖.');});cut.id='scoreCutI46';cut.title='Вырезать выделенную ноту/фразу · Ctrl+X (буфер Sonata)';cut.setAttribute('aria-label',cut.title);
