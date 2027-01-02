@@ -5593,9 +5593,9 @@ function clearColumn98(pair,list){
     !n.tuplet&&!n.tieIn&&!n.tieOut&&!graceOf(n)&&!sourceInkFor73(n)))return false;
  const a=pair.find(n=>voiceNumber(n)===1),b=pair.find(n=>voiceNumber(n)===2);
  if(!a||!b||stemDirection(a)==='down'||stemDirection(b)==='up')return false;
- // A single open chord keeps its column only if all heads can share
- // a stem without horizontal displacement, including their hit targets.
- if(b.p.length!==1)return false;
+ // Both stems may carry separated heads. The same within-voice test
+ // applies on each side, then compare the two innermost heads.
+ if(b.p.length>1&&pair.some(n=>ornamentOf(n)||n.articulation))return false;
  const written=n=>n.p.map(m=>pitchSpelling(m,n)),high=written(a),low=written(b);
  if([high,low].some(row=>row.some((s,i)=>i&&pitchDiatonic(s)-pitchDiatonic(row[i-1])<2)))return false;
  if(pitchDiatonic(high[0])-pitchDiatonic(low.at(-1))<3)return false;
