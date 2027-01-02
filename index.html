@@ -19281,6 +19281,22 @@ function picker54(id){
    return toast('Динамика всего стана затрагивает другие голоса. Ноты и буфер сохранены.');
   const evset=new Set(sourceEvents),rset=new Set(sourceRanges),
         events=t.events.filter(e=>!evset.has(e)),ranges=(t.ranges||[]).filter(r=>!rset.has(r));
+  // A multi-bar explicit voice keeps its own time slots, including beneath another voice.
+  const lane=snapshot.voice;
+  if([1,2].includes(lane)&&window.voiceTransferPhraseI42?.()&&barAtTick(sourceStart)!==barAtTick(snapshot.end-1)){
+   let tick=sourceStart;
+   for(const e of sourceEvents){
+    const j=barAtTick(tick),m=meterAtBar(j),pos=tick-barStart(j);
+    if(e.t!==tick||e.p.length>3||e.tuplet||e.dynamic||![120,240,480,720,960].includes(e.d)||
+       !['4/4','6/8'].includes(m)||barStart(j+1)-barStart(j)!==(m==='4/4'?1920:1440)||tick+e.d>barStart(j+1)||
+       (m==='6/8'?pos%720+e.d>720||pos%Math.min(e.d,240):e.d===720||pos%e.d))
+     return toast('Нужна непрерывная фраза с простым ритмом без динамики. Ноты и буфер сохранены.');
+    events.push(e.p.length?{t:tick,d:e.d,p:[],voice:lane,v:e.v}:e);
+    tick+=e.d
+   }
+   events.sort((a,b)=>a.t-b.t);
+   if(cut&&sourceEvents.every(e=>e.p.length<=1))snapshot.restTrack102=t.id
+  }
   if(!compatible(events))return toast('Проверка оставшихся событий не пройдена. Ноты и буфер сохранены.');
   if(edit(()=>{
    t.events=events;
